@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa da sala 07 · Central Operacional</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../config.js"></script>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --txt:#e2e8f0; --muted:#94a3b8; --acc:#38bdf8;
+          --ocup:#ffffff; --disp:#bbf7d0; --vago:#fef08a; --sup:#d1d5db; --parede:#17365d; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--txt); }
+  .hidden { display:none !important; }
+  header { display:flex; gap:1rem; justify-content:space-between; align-items:center; padding:1rem 1.5rem; border-bottom:1px solid #1e293b; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:1.2rem; }
+  header a { color:var(--muted); text-decoration:none; font-size:.9rem; }
+  header a:hover { color:var(--acc); }
+  .acoes { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
+  button { cursor:pointer; border:0; border-radius:8px; font-size:.9rem; font-family:inherit; }
+  .btn { background:transparent; color:var(--txt); border:1px solid #334155; padding:.45rem .9rem; }
+  .btn:hover { border-color:var(--acc); }
+  input[type=search], input[type=text] { padding:.5rem .7rem; border-radius:8px; border:1px solid #334155; background:#0f172a; color:var(--txt); font-size:.95rem; }
+  main { padding:1rem 1.5rem 2rem; }
+  .resumo { display:flex; gap:.75rem; flex-wrap:wrap; margin-bottom:1rem; }
+  .tile { background:var(--card); border-radius:12px; padding:.7rem 1rem; min-width:130px; }
+  .tile b { display:block; font-size:1.6rem; }
+  .tile span { color:var(--muted); font-size:.8rem; }
+  .tile i { display:inline-block; width:.7rem; height:.7rem; border-radius:3px; margin-right:.35rem; vertical-align:middle; }
+  .aviso { background:#7f1d1d; padding:.8rem 1rem; border-radius:10px; margin-bottom:1rem; }
+
+  /* ---- Planta da sala: grade igual às colunas/linhas do Excel ---- */
+  .rolagem { overflow-x:auto; padding-bottom:.5rem; }
+  .sala { display:grid; grid-template-columns:22px 10px repeat(22, 46px) 22px; grid-template-rows:repeat(22, 26px);
+          gap:2px; width:max-content; background:#f8fafc; padding:10px; border-radius:12px; color:#0f172a; }
+  .parede, .janela, .porta { background:var(--parede); color:#fff; font-size:.65rem; font-weight:700; letter-spacing:.15em;
+          display:flex; align-items:center; justify-content:center; border-radius:3px; }
+  .janela { background:#60a5fa; writing-mode:vertical-rl; }
+  .porta { background:#a16207; writing-mode:vertical-rl; }
+  .corredor { color:#94a3b8; font-size:.65rem; letter-spacing:.3em; display:flex; align-items:center; justify-content:center;
+          border-top:1px dashed #cbd5e1; border-bottom:1px dashed #cbd5e1; }
+  .pa { border:1px solid #94a3b8; border-radius:6px; background:var(--ocup); display:flex; flex-direction:column;
+        cursor:pointer; overflow:hidden; transition:transform .1s, box-shadow .1s; padding:0; color:#0f172a; text-align:center; }
+  .pa:hover { transform:scale(1.06); box-shadow:0 2px 8px rgba(0,0,0,.25); z-index:2; }
+  .pa .num { font-size:.68rem; font-weight:700; background:rgba(15,23,42,.08); padding:2px 0; }
+  .pa .nome { flex:1; display:flex; align-items:center; justify-content:center; font-size:.68rem; font-weight:600; padding:0 2px; line-height:1.05; word-break:break-word; }
+  .pa.disp { background:var(--disp); }
+  .pa.vago { background:var(--vago); }
+  .pa.disp .nome, .pa.vago .nome { font-weight:500; color:#475569; }
+  .pa.sup { background:var(--sup); }
+  .pa.sup .nome { writing-mode:vertical-rl; transform:rotate(180deg); font-size:.7rem; letter-spacing:.05em; }
+  .pa.achou { outline:3px solid #f97316; outline-offset:1px; animation:pulsa 1s ease-in-out 3; }
+  .pa.apagada { opacity:.25; }
+  .pa.salvando { opacity:.5; }
+  @keyframes pulsa { 50% { outline-color:transparent; } }
+
+  /* ---- Caixa de edição ---- */
+  dialog { border:0; border-radius:14px; background:var(--card); color:var(--txt); padding:1.25rem; width:min(92vw,340px); }
+  dialog::backdrop { background:rgba(0,0,0,.55); }
+  dialog h2 { margin:0 0 .2rem; font-size:1.1rem; }
+  dialog p { margin:0 0 .9rem; color:var(--muted); font-size:.8rem; }
+  dialog input { width:100%; text-transform:uppercase; }
+  .rapidos { display:flex; gap:.5rem; margin:.75rem 0; }
+  .rapidos button { flex:1; padding:.55rem; font-weight:600; color:#0f172a; }
+  .b-disp { background:var(--disp); } .b-vago { background:var(--vago); }
+  .linha { display:flex; gap:.5rem; justify-content:flex-end; margin-top:.5rem; }
+  .salvar { background:var(--acc); color:#0f172a; font-weight:600; padding:.55rem 1.1rem; }
+  .erro { color:#f87171; font-size:.85rem; min-height:1.1em; margin-top:.5rem; }
+
+  /* ---- Histórico ---- */
+  #historico { position:fixed; top:0; right:0; bottom:0; width:min(92vw,380px); background:var(--card); padding:1rem 1.25rem;
+               overflow-y:auto; box-shadow:-10px 0 30px rgba(0,0,0,.4); z-index:10; }
+  #historico h2 { margin:0 0 1rem; font-size:1.1rem; display:flex; justify-content:space-between; align-items:center; }
+  .mudanca { border-bottom:1px solid #334155; padding:.55rem 0; font-size:.85rem; }
+  .mudanca small { color:var(--muted); display:block; margin-top:.15rem; }
+
+  @media print {
+    body { background:#fff; color:#000; }
+    header .acoes, .resumo .tile:last-child, #historico, .no-print { display:none !important; }
+    header { border:0; padding:0 0 .5rem; } header a { display:none; }
+    main { padding:0; } .rolagem { overflow:visible; }
+    .sala { padding:0; } .pa:hover { transform:none; box-shadow:none; }
+    .tile { background:#fff; border:1px solid #ccc; color:#000; }
+    @page { size:landscape; margin:8mm; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <a href="../">← Central</a>
+    <h1>Mapa da sala 07 · Call Center</h1>
+  </div>
+  <div class="acoes">
+    <input type="search" id="busca" placeholder="Buscar nome ou PA…" autocomplete="off">
+    <button class="btn" id="abrir-historico">Histórico</button>
+    <button class="btn" onclick="window.print()">Imprimir</button>
+  </div>
+</header>
+
+<main>
+  <div id="aviso" class="aviso hidden"></div>
+  <div class="resumo">
+    <div class="tile"><b id="n-ocup">–</b><span><i style="background:var(--ocup)"></i>Ocupadas</span></div>
+    <div class="tile"><b id="n-disp">–</b><span><i style="background:var(--disp)"></i>Disponíveis</span></div>
+    <div class="tile"><b id="n-vago">–</b><span><i style="background:var(--vago)"></i>Vagas (sem PC)</span></div>
+    <div class="tile"><b id="n-total">–</b><span>Total de PAs</span></div>
+    <div class="tile"><span id="ultima">Clique numa PA para editar.</span></div>
+  </div>
+  <div class="rolagem"><div class="sala" id="sala"></div></div>
+</main>
+
+<dialog id="editor">
+  <form method="dialog" id="form-editor">
+    <h2 id="ed-titulo"></h2>
+    <p id="ed-info"></p>
+    <input type="text" id="ed-nome" placeholder="Nome do(a) colaborador(a)" maxlength="40" autocomplete="off">
+    <div class="rapidos" id="ed-rapidos">
+      <button type="button" class="b-disp" data-valor="DISPONÍVEL">Disponível</button>
+      <button type="button" class="b-vago" data-valor="VAGO">Vago</button>
+    </div>
+    <div class="linha">
+      <button type="button" class="btn" id="ed-cancelar">Cancelar</button>
+      <button type="submit" class="salvar">Salvar</button>
+    </div>
+    <div class="erro" id="ed-erro"></div>
+  </form>
+</dialog>
+
+<aside id="historico" class="hidden">
+  <h2>Histórico <button class="btn" id="fechar-historico">Fechar</button></h2>
+  <div id="lista-historico"></div>
+</aside>
+
+<script>
+  const FERRAMENTA = "mapa-sala-07";
+  const $ = (id) => document.getElementById(id);
+
+  // ---------- Desenho da sala ----------
+  // Coordenadas seguem a planilha: coluna A=1 ... Y=25, linha do Excel 4 = linha 1 da grade.
+  const col = (letra) => letra.charCodeAt(0) - 64;
+  const lin = (excel) => excel - 3;
+
+  const ELEMENTOS = []; // { tipo, id?, c, l, w, h, texto? }
+  function fileira(numeros, colInicio, linhaExcel) {
+    numeros.forEach((n, i) => ELEMENTOS.push({ tipo:"pa", id:String(n), c:col(colInicio) + i * 2, l:lin(linhaExcel), w:2, h:2 }));
+  }
+  // Paredes, janelas, porta e corredores
+  ELEMENTOS.push({ tipo:"parede",   c:1, l:lin(4),  w:25, h:1, texto:"PAREDE" });
+  ELEMENTOS.push({ tipo:"parede",   c:1, l:lin(25), w:25, h:1, texto:"PAREDE" });
+  ELEMENTOS.push({ tipo:"janela",   c:25, l:lin(5),  w:1, h:2, texto:"JANELA" });
+  ELEMENTOS.push({ tipo:"janela",   c:25, l:lin(13), w:1, h:5, texto:"JANELA" });
+  ELEMENTOS.push({ tipo:"janela",   c:25, l:lin(19), w:1, h:3, texto:"JANELA" });
+  ELEMENTOS.push({ tipo:"porta",    c:1, l:lin(12), w:1, h:3, texto:"PORTA" });
+  for (const r of [7, 12, 17, 22]) ELEMENTOS.push({ tipo:"corredor", c:3, l:lin(r), w:22, h:1, texto:"CORREDOR / PASSAGEM" });
+  // PAs (mesma ordem do Excel)
+  fileira([203,202,201,126,127,128,129,130,131,132,133], "C", 5);
+  fileira([140,139,138,137,136,135,134], "D", 8);
+  fileira([143,144,145,146,147,148,149], "D", 10);
+  fileira([156,155,154,153,152,151,150], "D", 13);
+  fileira([159,160,161,162,163,164,165], "D", 15);
+  fileira([173,172,171,170,169,168,167,166], "D", 18);
+  fileira([174,175,176,177,178,179,180,181], "D", 20);
+  fileira([200,199,198,189,188,187,186,185,184,183,182], "C", 23);
+  // Supervisores
+  ELEMENTOS.push({ tipo:"sup", id:"S1", c:col("C"), l:lin(8),  w:1, h:4 });
+  ELEMENTOS.push({ tipo:"sup", id:"S2", c:col("C"), l:lin(13), w:1, h:4 });
+  ELEMENTOS.push({ tipo:"sup", id:"S3", c:col("R"), l:lin(13), w:1, h:4 });
+  ELEMENTOS.push({ tipo:"sup", id:"S4", c:col("A"), l:lin(17), w:1, h:4 });
+  ELEMENTOS.push({ tipo:"sup", id:"S5", c:col("C"), l:lin(18), w:1, h:4 });
+
+  let posicoes = {};   // id -> { ocupante, atualizado_em, atualizado_por }
+  let editando = null; // id em edição
+
+  const situacao = (v) => v === "VAGO" ? "vago" : v === "DISPONÍVEL" ? "disp" : "ocup";
+  const rotulo = (id) => id.startsWith("S") ? "Supervisão" : "PA " + id;
+  const quando = (iso) => new Date(iso).toLocaleString("pt-BR", { dateStyle:"short", timeStyle:"short" });
+  const normalizar = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().trim();
+
+  function desenhar() {
+    const sala = $("sala");
+    sala.innerHTML = "";
+    for (const e of ELEMENTOS) {
+      const el = document.createElement(e.tipo === "pa" || e.tipo === "sup" ? "button" : "div");
+      el.style.gridColumn = `${e.c} / span ${e.w}`;
+      el.style.gridRow = `${e.l} / span ${e.h}`;
+      if (e.tipo === "pa" || e.tipo === "sup") {
+        const p = posicoes[e.id];
+        const valor = p ? p.ocupante : "…";
+        el.className = "pa " + (e.tipo === "sup" ? "sup" : situacao(valor));
+        el.dataset.id = e.id;
+        el.title = p ? `${rotulo(e.id)}: ${valor}\nAlterado em ${quando(p.atualizado_em)}${p.atualizado_por ? " por " + p.atualizado_por : ""}` : "";
+        el.innerHTML = e.tipo === "pa" ? `<span class="num"></span><span class="nome"></span>` : `<span class="nome"></span>`;
+        if (e.tipo === "pa") el.querySelector(".num").textContent = e.id;
+        el.querySelector(".nome").textContent = valor;
+        el.addEventListener("click", () => abrirEditor(e.id));
+      } else {
+        el.className = e.tipo;
+        el.textContent = e.texto;
+      }
+      sala.appendChild(el);
+    }
+    contar();
+    aplicarBusca();
+  }
+
+  function contar() {
+    const pas = Object.entries(posicoes).filter(([id]) => !id.startsWith("S")).map(([, p]) => situacao(p.ocupante));
+    $("n-ocup").textContent = pas.filter((s) => s === "ocup").length;
+    $("n-disp").textContent = pas.filter((s) => s === "disp").length;
+    $("n-vago").textContent = pas.filter((s) => s === "vago").length;
+    $("n-total").textContent = pas.length;
+    const ultima = Object.values(posicoes).sort((a, b) => b.atualizado_em.localeCompare(a.atualizado_em))[0];
+    if (ultima?.atualizado_por) $("ultima").textContent = `Última alteração: ${quando(ultima.atualizado_em)}`;
+  }
+
+  // ---------- Busca ----------
+  function aplicarBusca() {
+    const termo = normalizar($("busca").value);
+    let primeira = null;
+    document.querySelectorAll(".pa").forEach((el) => {
+      const p = posicoes[el.dataset.id];
+      const bate = termo && p && (normalizar(p.ocupante).includes(termo) || el.dataset.id === termo);
+      el.classList.toggle("achou", !!bate);
+      el.classList.toggle("apagada", !!termo && !bate);
+      if (bate && !primeira) primeira = el;
+    });
+    if (primeira) primeira.scrollIntoView({ block:"nearest", inline:"center", behavior:"smooth" });
+  }
+  $("busca").addEventListener("input", aplicarBusca);
+
+  // ---------- Edição ----------
+  function abrirEditor(id) {
+    const p = posicoes[id];
+    if (!p) return;
+    editando = id;
+    $("ed-titulo").textContent = rotulo(id);
+    $("ed-info").textContent = p.atualizado_por ? `Alterado em ${quando(p.atualizado_em)} por ${p.atualizado_por}` : "Digite o nome ou use um botão rápido.";
+    const valor = p.ocupante;
+    $("ed-nome").value = valor === "VAGO" || valor === "DISPONÍVEL" ? "" : valor;
+    $("ed-rapidos").classList.toggle("hidden", id.startsWith("S"));
+    $("ed-erro").textContent = "";
+    $("editor").showModal();
+    $("ed-nome").focus();
+  }
+
+  async function salvar(valor) {
+    valor = valor.trim().toUpperCase().replace(/\s+/g, " ");
+    if (!valor) { $("ed-erro").textContent = "Digite um nome ou escolha Disponível / Vago."; return; }
+    const id = editando;
+    if (valor === posicoes[id].ocupante) { $("editor").close(); return; }
+    $("ed-erro").textContent = "Salvando…";
+    const { data, error } = await sb.from("sala07_posicoes").update({ ocupante: valor }).eq("id", id).select().single();
+    if (error) { $("ed-erro").textContent = "Não consegui salvar. Tente de novo."; console.error(error); return; }
+    posicoes[id] = data;
+    $("editor").close();
+    desenhar();
+  }
+
+  $("form-editor").addEventListener("submit", (e) => { e.preventDefault(); salvar($("ed-nome").value); });
+  $("ed-rapidos").addEventListener("click", (e) => { if (e.target.dataset.valor) salvar(e.target.dataset.valor); });
+  $("ed-cancelar").addEventListener("click", () => $("editor").close());
+
+  // ---------- Histórico ----------
+  async function abrirHistorico() {
+    $("historico").classList.remove("hidden");
+    const lista = $("lista-historico");
+    lista.textContent = "Carregando…";
+    const { data, error } = await sb.from("sala07_historico").select("*").order("em", { ascending:false }).limit(100);
+    if (error) { lista.textContent = "Não consegui carregar o histórico."; return; }
+    if (!data.length) { lista.textContent = "Nenhuma alteração feita ainda pela central."; return; }
+    lista.innerHTML = "";
+    for (const h of data) {
+      const d = document.createElement("div");
+      d.className = "mudanca";
+      d.innerHTML = `<div><b></b>: <span class="de"></span> → <b class="para"></b></div><small></small>`;
+      d.querySelector("b").textContent = rotulo(h.posicao);
+      d.querySelector(".de").textContent = h.antes;
+      d.querySelector(".para").textContent = h.depois;
+      d.querySelector("small").textContent = `${quando(h.em)} · ${h.por || ""}`;
+      lista.appendChild(d);
+    }
+  }
+  $("abrir-historico").addEventListener("click", abrirHistorico);
+  $("fechar-historico").addEventListener("click", () => $("historico").classList.add("hidden"));
+
+  // ---------- Carregar ----------
+  function avisar(texto) { $("aviso").textContent = texto; $("aviso").classList.remove("hidden"); }
+
+  async function carregar() {
+    const { data, error } = await sb.from("sala07_posicoes").select("*");
+    if (error) { avisar("Não consegui carregar o mapa. Confira se o banco já foi preparado (SQL do Mapa da sala 07)."); console.error(error); return; }
+    if (!data.length) { avisar("Você não tem acesso a esta ferramenta."); return; }
+    $("aviso").classList.add("hidden");
+    posicoes = Object.fromEntries(data.map((p) => [p.id, p]));
+    desenhar();
+  }
+
+  sb.auth.getSession().then(({ data }) => {
+    if (!data.session) { location.href = "../"; return; }
+    carregar();
+  });
+  // Recarrega quando você volta para a aba, para ver mudanças de outras pessoas.
+  window.addEventListener("focus", () => { if (!$("editor").open) carregar(); });
+</script>
+</body>
+</html>

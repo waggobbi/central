@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Central Operacional</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
 <style>
   :root { --bg:#0f172a; --card:#1e293b; --txt:#e2e8f0; --muted:#94a3b8; --acc:#38bdf8; }
   * { box-sizing:border-box; }
@@ -62,16 +63,12 @@
 </section>
 
 <script>
-  // === Configuração do Supabase (preencher depois de criar a conta) ===
-  const SUPABASE_URL = "https://tqxjviarizmmdxuectqr.supabase.co";
-  const SUPABASE_ANON_KEY = "sb_publishable_Fc9DnM2mfVCgVvEne6FVfw_ua4E22Lx";
-
   // === Ferramentas do painel: para adicionar uma, basta incluir um item aqui ===
+  // "id" é o nome usado na tabela de acessos do Supabase.
   const FERRAMENTAS = [
-    // { icone: "📝", nome: "Anotações", descricao: "Notas rápidas do dia", link: "ferramentas/anotacoes.html" },
+    { id: "mapa-sala-07", icone: "🗺️", nome: "Mapa da sala 07", descricao: "Quem está em cada PA da sala 7", link: "ferramentas/mapa-sala-07.html" },
   ];
 
-  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   const $ = (id) => document.getElementById(id);
 
   function saudacao() {
@@ -79,13 +76,21 @@
     return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
   }
 
-  function montarPainel(user) {
+  // Mostra só as ferramentas liberadas para o usuário (tabela "acessos").
+  async function ferramentasLiberadas() {
+    const { data, error } = await sb.from("acessos").select("ferramenta");
+    if (error) return FERRAMENTAS; // tabela ainda não criada: mostra todas
+    const ids = data.map((a) => a.ferramenta);
+    return ids.includes("*") ? FERRAMENTAS : FERRAMENTAS.filter((f) => ids.includes(f.id));
+  }
+
+  async function montarPainel(user) {
     $("login").classList.add("hidden");
     $("painel").classList.remove("hidden");
     $("saudacao").textContent = `${saudacao()}, ${user.email}. Escolha uma ferramenta.`;
     const grid = $("ferramentas");
     grid.innerHTML = "";
-    for (const f of FERRAMENTAS) {
+    for (const f of await ferramentasLiberadas()) {
       const a = document.createElement("a");
       a.className = "card"; a.href = f.link;
       a.innerHTML = `<div class="icone"></div><h2></h2><p></p>`;

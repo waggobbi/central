@@ -4,3 +4,7 @@ Painel pessoal com login (Supabase) publicado no GitHub Pages.
 
 - `index.html`: tela de login e painel. Para adicionar uma ferramenta, inclua um item na lista `FERRAMENTAS`.
 - A chave no código é a *publishable* do Supabase, feita para ficar pública. Nunca coloque aqui a chave secret/service_role.
+- `config.js`: endereço e chave do Supabase, usados por todas as páginas.
+- `ferramentas/`: uma página por ferramenta. Cada ferramenta tem um `id` (ex.: `mapa-sala-07`).
+- Acesso por ferramenta: tabela `acessos` no Supabase (uma linha por usuário + ferramenta; `*` = todas). O painel mostra só o que está liberado e as regras do banco (RLS) bloqueiam o resto.
+- `supabase/`: scripts SQL para rodar no SQL Editor do Supabase, em ordem.
