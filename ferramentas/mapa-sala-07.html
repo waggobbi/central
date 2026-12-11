@@ -66,6 +66,11 @@
   .eq-linha input[type=color] { flex:none; width:2.4rem; height:2.2rem; border:1px solid #334155; border-radius:8px; background:none; padding:2px; cursor:pointer; }
   .eq-linha button { flex:none; }
   .eq-linha .remover { background:transparent; color:#f87171; border:1px solid #334155; padding:.4rem .6rem; }
+  .campos { display:grid; grid-template-columns:1fr 1fr; gap:.5rem; }
+  .copiar-campo { display:flex; gap:.3rem; margin-top:.25rem; }
+  .copiar-campo input { text-transform:none; min-width:0; }
+  .copiar-campo button { flex:none; background:transparent; border:1px solid #334155; color:var(--muted); padding:0 .5rem; }
+  .copiar-campo button:hover { color:var(--acc); border-color:var(--acc); }
   @keyframes pulsa { 50% { outline-color:transparent; } }
 
   /* ---- Caixa de edição ---- */
@@ -106,7 +111,7 @@
     <h1>Mapa da sala 07 · Call Center</h1>
   </div>
   <div class="acoes">
-    <input type="search" id="busca" placeholder="Buscar nome ou PA…" autocomplete="off">
+    <input type="search" id="busca" placeholder="Buscar nome, PA, ramal ou AnyDesk…" style="width:290px;max-width:100%" autocomplete="off">
     <button class="btn" id="abrir-historico">Histórico</button>
     <button class="btn" onclick="window.print()">Imprimir</button>
   </div>
@@ -130,6 +135,12 @@
     <h2 id="ed-titulo"></h2>
     <p id="ed-info"></p>
     <input type="text" id="ed-nome" placeholder="Nome do(a) colaborador(a)" maxlength="40" autocomplete="off">
+    <div class="campos">
+      <div><label for="ed-ramal">Ramal</label>
+        <div class="copiar-campo"><input type="text" id="ed-ramal" maxlength="20" autocomplete="off" inputmode="numeric"><button type="button" data-copiar="ed-ramal" title="Copiar">⧉</button></div></div>
+      <div><label for="ed-anydesk">AnyDesk</label>
+        <div class="copiar-campo"><input type="text" id="ed-anydesk" maxlength="30" autocomplete="off"><button type="button" data-copiar="ed-anydesk" title="Copiar">⧉</button></div></div>
+    </div>
     <label for="ed-equipe" id="ed-equipe-rotulo">Equipe</label>
     <select id="ed-equipe"></select>
     <div class="rapidos" id="ed-rapidos">
@@ -228,6 +239,8 @@
           const num = el.querySelector(".num");
           num.textContent = e.id;
           const eq = p && equipe(p.equipe_id);
+          if (p?.ramal) el.title += `\nRamal: ${p.ramal}`;
+          if (p?.anydesk) el.title += `\nAnyDesk: ${p.anydesk}`;
           if (eq) { num.style.background = eq.cor; num.classList.add("com-equipe"); el.title += `\nEquipe: ${eq.nome}`; }
         }
         el.querySelector(".nome").textContent = valor;
@@ -282,7 +295,8 @@
     let primeira = null;
     document.querySelectorAll(".pa").forEach((el) => {
       const p = posicoes[el.dataset.id];
-      const porTermo = termo && p && (normalizar(p.ocupante).includes(termo) || el.dataset.id === termo);
+      const porTermo = termo && p && (normalizar(p.ocupante).includes(termo) || el.dataset.id === termo ||
+        (p.ramal && normalizar(p.ramal) === termo) || (p.anydesk && normalizar(p.anydesk).replace(/\s/g, "").includes(termo.replace(/\s/g, ""))));
       const porEquipe = filtroEquipe !== null && p && !el.dataset.id.startsWith("S") &&
         (filtroEquipe === 0 ? situacao(p.ocupante) === "ocup" && !p.equipe_id : p.equipe_id === filtroEquipe);
       const filtrando = !!termo || filtroEquipe !== null;
@@ -304,6 +318,8 @@
     $("ed-info").textContent = p.atualizado_por ? `Alterado em ${quando(p.atualizado_em)} por ${p.atualizado_por}` : "Digite o nome ou use um botão rápido.";
     const valor = p.ocupante;
     $("ed-nome").value = valor === "VAGO" || valor === "DISPONÍVEL" ? "" : valor;
+    $("ed-ramal").value = p.ramal || "";
+    $("ed-anydesk").value = p.anydesk || "";
     $("ed-rapidos").classList.toggle("hidden", id.startsWith("S"));
     const sel = $("ed-equipe");
     sel.innerHTML = `<option value="">Sem equipe</option>`;
@@ -323,9 +339,13 @@
     const id = editando;
     // PA disponível ou vaga não tem equipe.
     const equipeId = valor === "VAGO" || valor === "DISPONÍVEL" || id.startsWith("S") ? null : (Number($("ed-equipe").value) || null);
-    if (valor === posicoes[id].ocupante && equipeId === (posicoes[id].equipe_id ?? null)) { $("editor").close(); return; }
+    // Ramal e AnyDesk são da PA (do computador): ficam mesmo se a pessoa sair.
+    const ramal = $("ed-ramal").value.trim() || null;
+    const anydesk = $("ed-anydesk").value.trim() || null;
+    const p = posicoes[id];
+    if (valor === p.ocupante && equipeId === (p.equipe_id ?? null) && ramal === (p.ramal ?? null) && anydesk === (p.anydesk ?? null)) { $("editor").close(); return; }
     $("ed-erro").textContent = "Salvando…";
-    const { data, error } = await sb.from("sala07_posicoes").update({ ocupante: valor, equipe_id: equipeId }).eq("id", id).select().single();
+    const { data, error } = await sb.from("sala07_posicoes").update({ ocupante: valor, equipe_id: equipeId, ramal, anydesk }).eq("id", id).select().single();
     if (error) { $("ed-erro").textContent = "Não consegui salvar. Tente de novo."; console.error(error); return; }
     posicoes[id] = data;
     $("editor").close();
@@ -334,6 +354,12 @@
 
   $("form-editor").addEventListener("submit", (e) => { e.preventDefault(); salvar($("ed-nome").value); });
   $("ed-rapidos").addEventListener("click", (e) => { if (e.target.dataset.valor) salvar(e.target.dataset.valor); });
+  document.querySelectorAll("[data-copiar]").forEach((b) => b.addEventListener("click", async () => {
+    const v = $(b.dataset.copiar).value;
+    if (!v) return;
+    try { await navigator.clipboard.writeText(v); b.textContent = "✓"; } catch { $(b.dataset.copiar).select(); }
+    setTimeout(() => (b.textContent = "⧉"), 1200);
+  }));
   $("ed-cancelar").addEventListener("click", () => $("editor").close());
 
   // ---------- Histórico ----------
