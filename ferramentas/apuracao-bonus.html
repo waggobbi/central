@@ -88,7 +88,7 @@
   .tudo-ok { padding:1rem; text-align:center; border-radius:10px; background:var(--verde-bg); color:var(--verde); font-size:.9rem; }
   .dias { display:inline-flex; gap:2px; vertical-align:middle; }
   .dias i { width:9px; height:16px; border-radius:2px; background:var(--card); display:inline-block; }
-  .dias i.X { background:#16a34a; } .dias i.F { background:#dc2626; } .dias i.L { background:#475569; } .dias i.A { background:#a16207; }
+  .dias i.X { background:#16a34a; } .dias i.F { background:#dc2626; } .dias i.L { background:#475569; } .dias i.A { background:#a16207; } .dias i.Q { background:repeating-linear-gradient(45deg,#fbbf24 0 3px,#fde68a 3px 6px); }
   .legenda { display:flex; gap:1rem; font-size:.75rem; color:var(--muted); margin:.2rem 0 .7rem; flex-wrap:wrap; }
   .legenda i { width:9px; height:12px; border-radius:2px; display:inline-block; margin-right:.3rem; vertical-align:middle; }
 
@@ -147,6 +147,7 @@
   html[data-tema="claro"] .dias i { background:#e2e8f0; }
   html[data-tema="claro"] .dias i.X { background:#16a34a; } html[data-tema="claro"] .dias i.F { background:#dc2626; }
   html[data-tema="claro"] .dias i.L { background:#94a3b8; } html[data-tema="claro"] .dias i.A { background:#f59e0b; }
+  html[data-tema="claro"] .dias i.Q { background:repeating-linear-gradient(45deg,#fbbf24 0 3px,#fef3c7 3px 6px); }
   html[data-tema="claro"] #carregando { background:rgba(241,245,249,.7); }
   html[data-tema="claro"] #toast { background:#fff; }
 </style>
@@ -199,8 +200,8 @@
     </div>
     <div class="bloco">
       <h2><span>Menos de <span class="v-diasmin">15</span> dias no mês</span> <span class="selo s-cinza" id="q-dias"></span></h2>
-      <p class="dica">Contei os dias pelo espelho de ponto. Folga conta. Falta não conta. <b><span class="v-diasaus">5</span> ou mais dias seguidos em branco</b> (sem falta) entendo como férias ou afastamento e não contam. Se eu errei, troque para "Recebe".</p>
-      <div class="legenda"><span><i style="background:#16a34a"></i>Trabalhou</span><span><i style="background:#94a3b8"></i>Folga / feriado</span><span><i style="background:#a16207"></i>Férias / afastamento</span><span><i style="background:#dc2626"></i>Falta</span><span><i style="background:var(--card2)"></i>Fora do período</span></div>
+      <p class="dica">Contei os dias pelo espelho de ponto e pelo motivo do relatório de faltas. Folga e ausência justificada contam. Falta injustificada não conta. Quando há <b><span class="v-diasaus">5</span> ou mais dias seguidos em branco sem motivo</b>, eu aviso aqui e você diz se foi férias ou afastamento (aí não contam). Passe o mouse num quadradinho para ver o dia e o motivo.</p>
+      <div class="legenda"><span><i style="background:#16a34a"></i>Trabalhou</span><span><i style="background:#94a3b8"></i>Folga / feriado</span><span><i style="background:repeating-linear-gradient(45deg,#fbbf24 0 3px,#fef3c7 3px 6px)"></i>Em branco sem motivo: você decide</span><span><i style="background:#f59e0b"></i>Férias / afastamento</span><span><i style="background:#dc2626"></i>Falta</span><span><i style="background:var(--card2)"></i>Fora do período</span></div>
       <div id="lista-dias"></div>
     </div>
     <div class="navegar"><button class="btn" data-ir="1">← Voltar</button><button class="btn forte" data-ir="3">Próximo: metas →</button></div>
@@ -361,7 +362,7 @@ const CFG_PADRAO = {
   }
 };
 function mesVazio(mes) {
-  return { mes, fechado:false, valores:null, arquivos:{}, ind:[], ponto:[], faltas:{}, ns:{}, pessoas:{}, sup:{} };
+  return { mes, fechado:false, valores:null, arquivos:{}, ind:[], ponto:[], faltas:{}, motivos:{}, ns:{}, pessoas:{}, sup:{} };
 }
 const Armazem = {
   lerConfig() { try { const c = JSON.parse(localStorage.getItem(CHAVE_CFG)); if (c) return Object.assign(clone(CFG_PADRAO), c, { valores:Object.assign(clone(CFG_PADRAO.valores), c.valores || {}) }); } catch (e) {} return clone(CFG_PADRAO); },
@@ -385,7 +386,12 @@ async function lerPlanilha(arquivo, preferida) {
   const nomes = XLSX.read(buf, { type:"array", bookSheets:true }).SheetNames;
   const aba = nomes.find(n => norm(n) === norm(preferida)) || nomes[0];
   const wb = XLSX.read(buf, { type:"array", sheets:[aba], cellDates:false });
-  return XLSX.utils.sheet_to_json(wb.Sheets[aba], { header:1, defval:"", raw:false });
+  const ws = wb.Sheets[aba];
+  // Alguns relatórios do Pontomais declaram menos colunas do que têm (a coluna Motivo some). Recalcula o tamanho real.
+  let maxC = 0, maxR = 0;
+  for (const k in ws) if (k[0] !== "!") { const c = XLSX.utils.decode_cell(k); if (c.c > maxC) maxC = c.c; if (c.r > maxR) maxR = c.r; }
+  ws["!ref"] = XLSX.utils.encode_range({ s:{ c:0, r:0 }, e:{ c:maxC, r:maxR } });
+  return XLSX.utils.sheet_to_json(ws, { header:1, defval:"", raw:false });
 }
 
 function ler360(linhas) {
@@ -427,15 +433,17 @@ function lerJornada(linhas) {
 function lerFaltas(linhas) {
   const ci = linhas.findIndex(r => norm(r[0]) === "NOME" && norm(r[1]) === "DATA");
   if (ci < 0) throw new Error("Não achei as colunas Nome / Data. É o relatório de Faltas do Pontomais?");
-  const cObs = linhas[ci].map(norm).findIndex(h => h.startsWith("OBSERVA"));
-  const out = {};
+  const cObs = linhas[ci].map(norm).findIndex(h => h.startsWith("MOTIVO") || h.startsWith("OBSERVA"));
+  const out = {}, motivos = {};
   for (const r of linhas.slice(ci + 1)) {
     const m = String(r[1]).match(/(\d{2})\/(\d{2})\/(\d{4})/);
     if (!m) continue;
-    if (cObs >= 0 && !norm(r[cObs]).includes("FALTA INJUSTIFICADA")) continue;
-    const n = norm(r[0]); (out[n] = out[n] || []).push(+m[1]);
+    const n = norm(r[0]), mot = cObs >= 0 ? norm(r[cObs]) : "";
+    if (cObs < 0 || mot.includes("FALTA INJUSTIFICADA")) { (out[n] = out[n] || []).push(+m[1]); continue; }
+    // Folga, atestado, ausência justificada etc.: o dia conta como no mês, não é falta.
+    (motivos[n] = motivos[n] || {})[+m[1]] = String(r[cObs]).trim() || "Sem motivo";
   }
-  return { faltas:out, temObs:cObs >= 0 };
+  return { faltas:out, motivos, temObs:cObs >= 0 };
 }
 
 document.querySelectorAll(".up input").forEach(inp => inp.addEventListener("change", async e => {
@@ -447,8 +455,8 @@ document.querySelectorAll(".up input").forEach(inp => inp.addEventListener("chan
   try {
     if (tipo === "360") { M.ind = ler360(await lerPlanilha(arq, "Performance Geral")); M.arquivos["360"] = { nome:arq.name, qtd:M.ind.length }; }
     if (tipo === "faltas") {
-      const f = lerFaltas(await lerPlanilha(arq)); M.faltas = f.faltas;
-      if (!f.temObs) alert("Este relatório de faltas não tem a coluna Observação. Vou contar todas as linhas como falta. Para contar só \"Falta Injustificada\", exporte o relatório com a coluna Observação."); M.arquivos.faltas = { nome:arq.name, qtd:Object.values(M.faltas).reduce((a, l) => a + l.length, 0), semObs:!f.temObs }; }
+      const f = lerFaltas(await lerPlanilha(arq)); M.faltas = f.faltas; M.motivos = f.motivos;
+      if (!f.temObs) alert("Este relatório de faltas não tem a coluna Motivo. Vou contar todas as linhas como falta. Para contar só \"Falta Injustificada\", exporte o relatório com a coluna Motivo."); M.arquivos.faltas = { nome:arq.name, qtd:Object.values(M.faltas).reduce((a, l) => a + l.length, 0), semObs:!f.temObs }; }
     if (tipo === "jornada") {
       const j = lerJornada(await lerPlanilha(arq));
       if (j.mesRel && j.mesRel !== M.mes && !confirm(`Este relatório é de ${rotuloMes(j.mesRel)}, mas o mês aberto é ${rotuloMes(M.mes)}. Importar mesmo assim?`)) return;
@@ -465,19 +473,26 @@ document.querySelectorAll(".up input").forEach(inp => inp.addEventListener("chan
 // =====================================================================
 function diasDoMes(mes) { const [a, m] = mes.split("-").map(Number); return new Date(a, m, 0).getDate(); }
 
-// Classifica cada dia: X trabalhou, F falta, L folga, A férias/afastamento, "" fora do período.
-function classificarDias(p) {
-  const total = diasDoMes(M.mes), falt = new Set(M.faltas[p.n] || []), out = [];
-  for (let d = 1; d <= total; d++) out.push(!(d in p.dias) ? "" : p.dias[d] ? "X" : falt.has(d) ? "F" : "L");
-  const lim = V().diasAusencia;
+// Classifica cada dia: X trabalhou, F falta injustificada, L folga/motivo (conta), "" fora do período.
+// Dias em branco sem motivo: sequência curta = folga/feriado (L). Sequência longa = Q (você decide):
+// se você marcar férias/afastamento vira A (não conta); se marcar que trabalhou/folgou vira L.
+function classificarDias(p, e) {
+  const total = diasDoMes(M.mes), falt = new Set(M.faltas[p.n] || []), mot = (M.motivos || {})[p.n] || {}, out = [];
+  for (let d = 1; d <= total; d++) out.push(!(d in p.dias) ? "" : p.dias[d] ? "X" : falt.has(d) ? "F" : mot[d] ? "L" : "B");
+  const lim = V().diasAusencia, aus = e ? e.ausencia : null;
+  let longo = false;
   for (let i = 0; i < out.length;) {
-    if (out[i] !== "L") { i++; continue; }
-    let j = i; while (j < out.length && out[j] === "L") j++;
-    if (j - i >= lim) for (let k = i; k < j; k++) out[k] = "A";
+    if (out[i] !== "B") { i++; continue; }
+    let j = i; while (j < out.length && out[j] === "B") j++;
+    const tipo = j - i >= lim ? (aus === true ? "A" : aus === false ? "L" : "Q") : "L";
+    if (j - i >= lim) longo = true;
+    for (let k = i; k < j; k++) out[k] = tipo;
     i = j;
   }
+  out.longo = longo;
   return out;
 }
+const contarDias = dias => dias.filter(x => x === "X" || x === "L" || x === "Q").length;
 
 function nomeExibido(p) { return cfg.sociais[p.n] || p.nome; }
 function pessoaDe(id) { return M.pessoas[id] = M.pessoas[id] || { adv:0, erros:0, susp:false, faltas:null, canal:null, elegivel:null, digital:{} }; }
@@ -496,14 +511,14 @@ function montar() {
   }
   const lista = atend.map(p => {
     const e = pessoaDe(p.id), i = ligado.get(p.id) || null;
-    const dias = classificarDias(p);
-    const contados = dias.filter(x => x === "X" || x === "L").length;
+    const dias = classificarDias(p, e);
+    const contados = contarDias(dias);
     const canal = e.canal || cfg.canais[p.n] || "VOZ";
-    return { p, e, i, dias, contados, canal, faltas: e.faltas ?? (M.faltas[p.n] || []).length };
+    return { p, e, i, dias, longo:dias.longo, contados, canal, faltas: e.faltas ?? (M.faltas[p.n] || []).length };
   });
   const sups = M.ponto.filter(p => p.sup);
   const presenca = {};
-  sups.forEach(p => { const dias = classificarDias(p); presenca[p.id] = { dias, contados:dias.filter(x => x === "X" || x === "L").length }; });
+  sups.forEach(p => { const dias = classificarDias(p, pessoaDe(p.id)); presenca[p.id] = { dias, longo:dias.longo, contados:contarDias(dias) }; });
   return { lista, soltos360, sups, presenca };
 }
 
@@ -612,7 +627,7 @@ function render() {
 function pendencias(base) {
   const nomes = base.soltos360.length;
   const sem = base.lista.filter(x => !x.i && !x.e.canal && !cfg.canais[x.p.n]).length;
-  const dias = listaPresenca(base).filter(x => x.contados < V().diasMin && x.e.elegivel == null).length;
+  const dias = listaPresenca(base).filter(x => (x.longo && x.e.ausencia == null) || (x.contados < V().diasMin && x.e.elegivel == null)).length;
   return { nomes, sem, dias, total:nomes + sem + dias };
 }
 
@@ -634,7 +649,7 @@ function renderUploads() {
   [["360", "up-360", "atendentes"], ["jornada", "up-jornada", "atendentes"], ["faltas", "up-faltas", "faltas injustificadas"]].forEach(([k, id, pal]) => {
     const a = M.arquivos[k], el = $(id);
     el.classList.toggle("ok", !!a);
-    el.querySelector(".st").textContent = a ? `✓ ${a.qtd} ${a.semObs ? "faltas (sem coluna Observação: contei todas)" : pal}${a.sup ? ` e ${a.sup} supervisores` : ""} · ${a.nome.slice(0, 40)}` : "Ainda não importado";
+    el.querySelector(".st").textContent = a ? `✓ ${a.qtd} ${a.semObs ? "faltas (sem coluna Motivo: contei todas)" : pal}${a.sup ? ` e ${a.sup} supervisores` : ""} · ${a.nome.slice(0, 40)}` : "Ainda não importado";
   });
 }
 
@@ -667,12 +682,14 @@ function renderPendencias(base) {
   $("q-sem360").textContent = sem.length || "";
   $("lista-sem360").innerHTML = sem.length ? sem.map(x => `<div class="pend"><div class="q"><b>${esc(nomeExibido(x.p))}</b><span class="sub">${esc(x.p.op)}</span></div>${segCanal(x)}</div>`).join("") : `<div class="tudo-ok">${M.ponto.length ? "Todos os atendentes têm pesquisa no 360." : "Importe a Jornada para conferir."}</div>`;
 
-  const poucos = listaPresenca(base).filter(x => x.contados < V().diasMin || x.e.elegivel != null).sort((a, b) => a.contados - b.contados);
+  const poucos = listaPresenca(base).filter(x => x.longo || x.contados < V().diasMin || x.e.elegivel != null)
+    .sort((a, b) => ((b.longo && b.e.ausencia == null) - (a.longo && a.e.ausencia == null)) || a.contados - b.contados);
   $("q-dias").textContent = poucos.length || "";
   $("lista-dias").innerHTML = poucos.length ? poucos.map(x => {
     const eleg = x.e.elegivel ?? (x.contados >= V().diasMin);
-    return `<div class="pend"><div class="q"><b>${esc(nomeExibido(x.p))}</b><span class="sub">${x.ehSup ? "Supervisão" : esc(x.p.op)} · <b>${x.contados} dias</b>${x.e.elegivel != null ? " · ajustado à mão" : ""}</span></div>
-      <span class="dias">${x.dias.map((d, k) => `<i class="${d}" title="Dia ${k + 1}"></i>`).join("")}</span>
+    return `<div class="pend"><div class="q"><b>${esc(nomeExibido(x.p))}</b><span class="sub">${x.ehSup ? "Supervisão" : esc(x.p.op)} · <b>${x.contados} dias</b>${x.longo && x.e.ausencia == null ? ` · <span style="color:var(--rosa); font-weight:600">dias em branco sem motivo: é férias ou afastamento?</span>` : ""}${x.e.elegivel != null ? " · recebe/não recebe ajustado à mão" : ""}</span></div>
+      <span class="dias">${x.dias.map((d, k) => `<i class="${d}" title="Dia ${k + 1}${mot(x, k + 1)}"></i>`).join("")}</span>
+      ${x.longo ? `<span class="seg" title="Os dias em amarelo estão em branco no ponto e sem motivo no relatório de faltas"><button data-aus="${esc(x.p.id)}" data-v="1" class="${x.e.ausencia === true ? "on" : ""}">Férias / afast.</button><button data-aus="${esc(x.p.id)}" data-v="0" class="${x.e.ausencia === false ? "on" : ""}">Não era</button></span>` : ""}
       <span class="seg"><button data-eleg="${esc(x.p.id)}" data-v="1" class="${eleg ? "on" : ""}">Recebe</button><button data-eleg="${esc(x.p.id)}" data-v="0" class="${!eleg ? "on" : ""}">Não recebe</button></span></div>`;
   }).join("") : `<div class="tudo-ok">${M.ponto.length ? `Todo mundo tem ${V().diasMin} dias ou mais.` : "Importe a Jornada para conferir."}</div>`;
 }
@@ -682,6 +699,8 @@ function listaPresenca(base) {
   const sups = calcularSupervisoresBase(base).map(({ s }) => Object.assign({ p:s, e:pessoaDe(s.id), ehSup:true }, base.presenca[s.id]));
   return base.lista.concat(sups);
 }
+
+function mot(x, d) { const m = ((M.motivos || {})[x.p.n] || {})[d]; return m ? " · " + m : ""; }
 
 function segCanal(x) {
   return `<span class="seg"><button data-canal="${esc(x.p.id)}" data-v="VOZ" class="${x.canal === "VOZ" ? "on" : ""}">Voz</button><button data-canal="${esc(x.p.id)}" data-v="DIGITAL" class="${x.canal === "DIGITAL" ? "on dig" : ""}">Digital</button></span>`;
@@ -954,6 +973,7 @@ document.addEventListener("click", e => {
     if (d.v === "DIGITAL") cfg.canais[x.p.n] = "DIGITAL"; else delete cfg.canais[x.p.n];
     salvarTudo(); render(); return;
   }
+  if (d.aus) { pessoaDe(d.aus).ausencia = d.v === "1"; salvarTudo(); render(); return; }
   if (d.eleg) { pessoaDe(d.eleg).elegivel = d.v === "1"; salvarTudo(); render(); return; }
   if (d.tirasup) { cfg.supervisoresOp[d.tirasup] = (cfg.supervisoresOp[d.tirasup] || []).filter(n => n !== d.n); salvarTudo(); render(); return; }
   if (d.delcart) { if (confirm(`Excluir a carteira ${d.delcart}?`)) { delete cfg.carteiras[d.delcart]; salvarTudo(); render(); } return; }
@@ -990,7 +1010,7 @@ $("btn-reabrir").onclick = () => { if (!confirm("Reabrir o mês para edição?")
 
 const CAMPOS_CFG = [
   ["Atendente de voz"], ["pesqMeta", "Pesquisa mínima (%)"], ["pesqValor", "Valor da pesquisa (R$)"], ["nsValor", "Valor do NS (R$)"], ["regua", "Régua do NS: pontos abaixo da meta que ainda pagam"],
-  ["Descontos e presença"], ["desconto", "Desconto por falta, advertência ou erro (R$)"], ["diasMin", "Dias mínimos no mês para receber"], ["diasAusencia", "Dias seguidos em branco que contam como férias/afastamento"],
+  ["Descontos e presença"], ["desconto", "Desconto por falta, advertência ou erro (R$)"], ["diasMin", "Dias mínimos no mês para receber"], ["diasAusencia", "Dias seguidos em branco sem motivo que geram aviso"],
   ["Supervisores"], ["supValor", "Valor por operação (R$)"], ["supErroValor", "Desconto por erro (R$)"], ["supErroTeto", "Limite do desconto de erros (R$)"]
 ];
 $("btn-config").onclick = () => {
