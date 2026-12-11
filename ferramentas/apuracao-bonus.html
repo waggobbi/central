@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Apuração de Bônus · Central Operacional</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <style>
@@ -162,12 +164,13 @@
   <div class="acoes">
     <label for="mes" style="color:var(--muted); font-size:.85rem;">Mês</label>
     <input type="month" id="mes">
+    <span id="salvo" style="color:var(--muted); font-size:.8rem; min-width:5.5rem; text-align:right;"></span>
     <button class="btn" id="btn-config" title="Valores e regras">⚙ Regras</button>
   </div>
 </header>
 
 <main>
-  <div class="previa" id="aviso-previa">Prévia: os dados ficam só neste navegador. Na versão da Central eles vão para o banco.</div>
+  <div class="previa hidden" id="aviso"></div>
   <div class="fechado-aviso hidden" id="aviso-fechado"><span>Este mês está fechado. Nada pode ser alterado.</span><button class="btn" id="btn-reabrir">Reabrir mês</button></div>
 
   <nav class="passos" id="passos"></nav>
@@ -342,9 +345,8 @@ function operacaoDaEquipe(eq) {
 const ehSupervisao = eq => /SUPERVIS|ADMINISTRA/.test(norm(eq));
 
 // =====================================================================
-// Armazenamento (prévia: localStorage; na Central: Supabase)
+// Armazenamento
 // =====================================================================
-const CHAVE_CFG = "bonus-config-v1", CHAVE_MES = m => "bonus-mes-" + m;
 const CFG_PADRAO = {
   valores: { pesqMeta:50, pesqValor:100, nsValor:100, regua:10, desconto:50, supValor:500, supErroValor:50, supErroTeto:250, diasMin:15, diasAusencia:5 },
   vinculos: {},        // nome no 360 (normalizado) -> nome no ponto (normalizado)
@@ -364,18 +366,49 @@ const CFG_PADRAO = {
 function mesVazio(mes) {
   return { mes, fechado:false, valores:null, arquivos:{}, ind:[], ponto:[], faltas:{}, motivos:{}, ns:{}, pessoas:{}, sup:{} };
 }
+// Tudo fica no banco da Central (Supabase): bonus_config (regras, vínculos, carteiras...) e bonus_meses (um registro por mês).
 const Armazem = {
-  lerConfig() { try { const c = JSON.parse(localStorage.getItem(CHAVE_CFG)); if (c) return Object.assign(clone(CFG_PADRAO), c, { valores:Object.assign(clone(CFG_PADRAO.valores), c.valores || {}) }); } catch (e) {} return clone(CFG_PADRAO); },
-  gravarConfig(c) { localStorage.setItem(CHAVE_CFG, JSON.stringify(c)); },
-  lerMes(m) { try { const d = JSON.parse(localStorage.getItem(CHAVE_MES(m))); if (d) return Object.assign(mesVazio(m), d); } catch (e) {} return mesVazio(m); },
-  gravarMes(d) { try { localStorage.setItem(CHAVE_MES(d.mes), JSON.stringify(d)); } catch (e) { toast("Não consegui salvar neste navegador: " + e.message); } }
+  async lerConfig() {
+    const { data, error } = await sb.from("bonus_config").select("dados").eq("id", 1).maybeSingle();
+    if (error) throw error;
+    const c = data && data.dados;
+    return c ? Object.assign(clone(CFG_PADRAO), c, { valores:Object.assign(clone(CFG_PADRAO.valores), c.valores || {}) }) : clone(CFG_PADRAO);
+  },
+  async lerMes(m) {
+    const { data, error } = await sb.from("bonus_meses").select("dados, fechado").eq("mes", m).maybeSingle();
+    if (error) throw error;
+    return data ? Object.assign(mesVazio(m), data.dados, { mes:m, fechado:data.fechado }) : mesVazio(m);
+  },
+  gravarConfig: c => sb.from("bonus_config").upsert({ id:1, dados:c }),
+  gravarMes: d => sb.from("bonus_meses").upsert({ mes:d.mes, dados:d, fechado:d.fechado })
 };
 
-let cfg = Armazem.lerConfig();
+let cfg = clone(CFG_PADRAO);
 let M = null;           // dados do mês aberto
 let passo = 1;
 let filtroR = "todos";
-const salvarTudo = () => { Armazem.gravarConfig(cfg); Armazem.gravarMes(M); };
+let mesSalvo = false;   // o mês aberto já existe no banco?
+let fechadoNoBanco = false;
+
+// Salva alguns instantes depois da última mudança, para não gravar a cada tecla.
+let timerSalvar = null, salvando = Promise.resolve();
+function salvarTudo() {
+  $("salvo").textContent = "Salvando…";
+  clearTimeout(timerSalvar);
+  timerSalvar = setTimeout(() => { salvando = gravarAgora(); }, 700);
+}
+async function gravarAgora() {
+  clearTimeout(timerSalvar);
+  // Mês ainda vazio não precisa ir para o banco; mês já fechado no banco não muda mais.
+  const vazio = (!Object.keys(M.arquivos).length && !mesSalvo) || (M.fechado && fechadoNoBanco);
+  const [a, b] = await Promise.all([Armazem.gravarConfig(cfg), vazio ? { error:null } : Armazem.gravarMes(M)]);
+  const erro = a.error || b.error;
+  if (erro) { console.error(erro); $("salvo").textContent = "⚠ Não salvou"; toast("Não consegui salvar: " + (erro.message || erro)); return false; }
+  if (!vazio) { mesSalvo = true; fechadoNoBanco = M.fechado; }
+  $("salvo").textContent = "✓ Salvo";
+  return true;
+}
+window.addEventListener("beforeunload", e => { if (timerSalvar && $("salvo").textContent === "Salvando…") { e.preventDefault(); e.returnValue = ""; } });
 const V = () => M.valores || cfg.valores;   // mês fechado usa a regra guardada
 
 // =====================================================================
@@ -1004,9 +1037,10 @@ $("btn-nova-cart").onclick = () => {
 $("btn-fechar").onclick = () => {
   const pe = pendencias(montar());
   if (!confirm((pe.total ? `Ainda há ${pe.total} pendência(s). ` : "") + `Fechar ${rotuloMes(M.mes)}? Depois de fechado, ninguém altera mais (só reabrindo).`)) return;
-  M.fechado = true; M.valores = clone(cfg.valores); salvarTudo(); render(); toast("Mês fechado.");
+  M.fechado = true; M.valores = clone(cfg.valores); render();
+  gravarAgora().then(ok => { if (ok) toast("Mês fechado."); else { M.fechado = false; M.valores = null; render(); } });
 };
-$("btn-reabrir").onclick = () => { if (!confirm("Reabrir o mês para edição?")) return; M.fechado = false; M.valores = null; salvarTudo(); render(); };
+$("btn-reabrir").onclick = () => { if (!confirm("Reabrir o mês para edição?")) return; M.fechado = false; M.valores = null; render(); gravarAgora(); };
 
 const CAMPOS_CFG = [
   ["Atendente de voz"], ["pesqMeta", "Pesquisa mínima (%)"], ["pesqValor", "Valor da pesquisa (R$)"], ["nsValor", "Valor do NS (R$)"], ["regua", "Régua do NS: pontos abaixo da meta que ainda pagam"],
@@ -1040,14 +1074,31 @@ $("btn-excel").onclick = () => {
 // =====================================================================
 // Início
 // =====================================================================
-function abrirMes(m) { M = Armazem.lerMes(m); passo = Object.keys(M.arquivos).length === 3 ? 5 : 1; render(); }
-(function () {
+async function abrirMes(m) {
+  if (M && $("salvo").textContent === "Salvando…") await gravarAgora();
+  $("carregando").textContent = "Carregando…"; $("carregando").classList.remove("hidden");
+  try {
+    M = await Armazem.lerMes(m);
+    mesSalvo = Object.keys(M.arquivos).length > 0; fechadoNoBanco = M.fechado;
+    passo = Object.keys(M.arquivos).length === 3 ? 5 : 1;
+    $("salvo").textContent = "";
+    render();
+  } catch (e) {
+    console.error(e);
+    $("aviso").textContent = "Não consegui carregar os dados. Confira se o banco já foi preparado (SQL da Apuração de Bônus) e se você tem acesso a esta ferramenta.";
+    $("aviso").classList.remove("hidden");
+  } finally { $("carregando").textContent = "Lendo o relatório..."; $("carregando").classList.add("hidden"); }
+}
+sb.auth.getSession().then(async ({ data }) => {
+  if (!data.session) { location.href = "../"; return; }
+  try { cfg = await Armazem.lerConfig(); }
+  catch (e) { console.error(e); }
   const h = new Date(); h.setMonth(h.getMonth() - 1);
   const m = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, "0")}`;
   $("mes").value = m;
   $("mes").addEventListener("change", e => { if (e.target.value) abrirMes(e.target.value); });
   abrirMes(m);
-})();
+});
 </script>
 </body>
 </html>
