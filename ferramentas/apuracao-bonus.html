@@ -220,6 +220,7 @@
         <thead><tr><th class="e">Operação</th><th>Atend.</th><th>Meta NS %</th><th>NS atingido %</th><th>Paga do NS</th><th class="e">Supervisor(es)</th></tr></thead>
         <tbody id="tb-ops"></tbody>
       </table></div>
+      <div id="ops-ocultas" style="margin-top:.6rem"></div>
     </div>
     <div class="bloco">
       <h2>Carteiras digitais <button class="btn" id="btn-nova-cart">+ Carteira</button></h2>
@@ -355,6 +356,9 @@ const CFG_PADRAO = {
   sociais: {},         // nome civil normalizado -> nome social
   canais: {},          // nome no ponto normalizado -> "DIGITAL" ou "BKO" (lembra para o próximo mês)
   ocultos: {},         // cadastros (nome|equipe) que não aparecem em nenhuma tela
+  opsOcultas: {},      // operações que não são do Wag (somem junto com as pessoas)
+  subops: {},          // operação -> [sub-operações], ex.: "UNIMED ARARAQUARA": ["SAC", "AGENDAMENTO"]
+  subopPessoa: {},     // cadastro (nome|equipe) -> sub-operação
   metas: {},           // operação -> meta NS
   supervisoresOp: {},  // operação -> [nomes normalizados dos supervisores]
   carteiras: {
@@ -536,6 +540,13 @@ const SEM_META = ["BKO", "AFASTADO", "NOVO"];
 const SITUACOES = [["VOZ", "Voz"], ["DIGITAL", "Digital"], ["BKO", "BKO"], ["AFASTADO", "Afastado"], ["NOVO", "Novo"]];
 const ROTULO_SIT = { VOZ:"Voz", DIGITAL:"Digital", BKO:"BKO · sem meta", AFASTADO:"Afastado · sem meta", NOVO:"Novo · sem meta" };
 
+// Sub-operação: a pessoa pode ser separada da operação do ponto (ex.: UNIMED ARARAQUARA · SAC).
+const SEP_SUB = " · ";
+function opEfetiva(p) {
+  const sub = (cfg.subopPessoa || {})[p.id];
+  return sub && ((cfg.subops || {})[p.op] || []).includes(sub) ? p.op + SEP_SUB + sub : p.op;
+}
+
 function montar() {
   const atend = M.ponto.filter(p => !p.sup);
   const porNome = new Map(), repetido = new Set(), porId = new Map(atend.map(p => [p.id, p]));
@@ -549,20 +560,22 @@ function montar() {
     if (alvo && !ligado.has(alvo.id)) ligado.set(alvo.id, i); else soltos360.push(i);
   }
   const ocultos = cfg.ocultos || {};
-  const todos = atend.filter(p => !ocultos[p.id]).map(p => {
+  const opsOcultas = cfg.opsOcultas || {};
+  const todos = atend.filter(p => !ocultos[p.id] && !opsOcultas[p.op]).map(p => {
     const e = pessoaDe(p.id), i = ligado.get(p.id) || null;
     const dias = classificarDias(p, e);
     const contados = contarDias(dias);
     const canal = e.canal || cfg.canais[p.n] || "VOZ";
-    return { p, e, i, dias, longo:dias.longo, contados, canal, semMeta:SEM_META.includes(canal), faltas: e.faltas ?? (M.faltas[p.n] || []).length };
+    return { p, op:opEfetiva(p), e, i, dias, longo:dias.longo, contados, canal, semMeta:SEM_META.includes(canal), faltas: e.faltas ?? (M.faltas[p.n] || []).length };
   });
   // lista = quem entra na apuração; fora = BKO, afastado ou novo (sem meta no mês).
   const lista = todos.filter(x => !x.semMeta), fora = todos.filter(x => x.semMeta);
   const ocultados = atend.filter(p => ocultos[p.id]);
+  const opsEscondidas = [...new Set(atend.filter(p => opsOcultas[p.op]).map(p => p.op))].sort();
   const sups = M.ponto.filter(p => p.sup);
   const presenca = {};
   sups.forEach(p => { const dias = classificarDias(p, pessoaDe(p.id)); presenca[p.id] = { dias, longo:dias.longo, contados:contarDias(dias) }; });
-  return { lista, fora, todos, ocultados, soltos360, sups, presenca };
+  return { lista, fora, todos, ocultados, opsEscondidas, soltos360, sups, presenca };
 }
 
 // =====================================================================
@@ -606,7 +619,7 @@ function calcularAtendente(x) {
     const temPesq = !!x.i;
     p1 = temPesq && x.i.pesq >= v.pesqMeta ? v.pesqValor : 0;
     linhas.push([temPesq ? `Pesquisa ${x.i.pesq.toLocaleString("pt-BR")}% (meta ${v.pesqMeta}%)` : "Sem pesquisa no 360", p1]);
-    const ns = reguaNS(x.p.op, v.nsValor); p2 = ns.valor;
+    const ns = reguaNS(x.op, v.nsValor); p2 = ns.valor;
     linhas.push([`NS da operação ${ns.real.toLocaleString("pt-BR")}% (meta ${ns.meta}%, paga ${ns.pct.toLocaleString("pt-BR")}%)`, p2]);
   }
   const bruto = r2(p1 + p2);
@@ -627,7 +640,7 @@ function calcularSupervisores(base) {
     if (!ops.length) return;
     const rows = ops.map(op => {
       const k = op + "|" + s.n, m = M.sup[k] || {};
-      const hc = m.hc ?? base.lista.filter(x => x.p.op === op).length;
+      const hc = m.hc ?? base.lista.filter(x => x.op === op).length;
       const ns = reguaNS(op, v.supValor);
       const turn = hc > 0 ? r2((num(m.desl) / hc) * v.supValor) : 0;
       const err = Math.min(v.supErroTeto, num(m.erros) * v.supErroValor);
@@ -640,7 +653,11 @@ function calcularSupervisores(base) {
   });
   return out;
 }
-const opsAtivas = base => [...new Set(base.lista.filter(x => x.canal === "VOZ").map(x => x.p.op))].sort();
+const opsAtivas = base => {
+  const voz = base.lista.filter(x => x.canal === "VOZ"), out = new Set(voz.map(x => x.op));
+  new Set(voz.map(x => x.p.op)).forEach(op => ((cfg.subops || {})[op] || []).forEach(sub => out.add(op + SEP_SUB + sub)));
+  return [...out].sort();
+};
 
 // =====================================================================
 // Tela
@@ -723,7 +740,7 @@ function renderPendencias(base) {
 
   const sem = base.todos.filter(x => !x.i).sort((a, b) => nomeExibido(a.p).localeCompare(nomeExibido(b.p)));   // ordem fixa
   $("q-sem360").textContent = sem.filter(x => !x.e.canal && !cfg.canais[x.p.n]).length || "";
-  $("lista-sem360").innerHTML = (sem.length ? sem.map(x => `<div class="pend"><div class="q"><b>${esc(nomeExibido(x.p))}</b><span class="sub">${esc(x.p.op)}${x.e.canal || cfg.canais[x.p.n] ? ` · <b>${ROTULO_SIT[x.canal]}</b>` : ""}</span></div>
+  $("lista-sem360").innerHTML = (sem.length ? sem.map(x => `<div class="pend"><div class="q"><b>${esc(nomeExibido(x.p))}</b><span class="sub">${esc(x.op)}${x.e.canal || cfg.canais[x.p.n] ? ` · <b>${ROTULO_SIT[x.canal]}</b>` : ""}</span></div>
       <span class="acoes">${segCanal(x, true)}<button class="btn" data-ocultar="${esc(x.p.id)}" title="Some de todas as telas, neste e nos próximos meses">Ocultar</button></span></div>`).join("")
     : `<div class="tudo-ok">${M.ponto.length ? "Todos os atendentes têm pesquisa no 360." : "Importe a Jornada para conferir."}</div>`)
     + (base.ocultados.length ? `<details style="margin-top:.6rem"><summary class="link" style="cursor:pointer">${base.ocultados.length} atendente(s) ocultos</summary>${base.ocultados.map(p => `<div class="pend"><div class="q"><b>${esc(nomeExibido(p))}</b><span class="sub">${esc(p.op)}</span></div><button class="btn" data-mostrar="${esc(p.id)}">Mostrar de novo</button></div>`).join("")}</details>` : "");
@@ -733,7 +750,7 @@ function renderPendencias(base) {
   $("q-dias").textContent = poucos.length || "";
   $("lista-dias").innerHTML = poucos.length ? poucos.map(x => {
     const eleg = x.e.elegivel ?? (x.contados >= V().diasMin);
-    return `<div class="pend"><div class="q"><b>${esc(nomeExibido(x.p))}</b><span class="sub">${x.ehSup ? "Supervisão" : esc(x.p.op)} · <b>${x.contados} dias</b>${x.longo && x.e.ausencia == null ? ` · <span style="color:var(--rosa); font-weight:600">dias em amarelo sem motivo: foi férias ou afastamento?</span>` : ""}${x.e.elegivel != null ? " · recebe/não recebe ajustado à mão" : ""}</span></div>
+    return `<div class="pend"><div class="q"><b>${esc(nomeExibido(x.p))}</b><span class="sub">${x.ehSup ? "Supervisão" : esc(x.op)} · <b>${x.contados} dias</b>${x.longo && x.e.ausencia == null ? ` · <span style="color:var(--rosa); font-weight:600">dias em amarelo sem motivo: foi férias ou afastamento?</span>` : ""}${x.e.elegivel != null ? " · recebe/não recebe ajustado à mão" : ""}</span></div>
       <span class="dias">${x.dias.map((d, k) => `<i class="${d}" title="Dia ${k + 1}${mot(x, k + 1)}"></i>`).join("")}</span>
       ${x.longo ? `<span style="font-size:.75rem; color:var(--muted)">Dias em amarelo:</span><span class="seg" title="Dias em branco no ponto e sem motivo no relatório de faltas"><button data-aus="${esc(x.p.id)}" data-v="1" class="${x.e.ausencia === true ? "on" : ""}">Férias / afastamento</button><button data-aus="${esc(x.p.id)}" data-v="0" class="${x.e.ausencia === false ? "on" : ""}">Folga / trabalho</button></span>` : ""}
       <span class="seg"><button data-eleg="${esc(x.p.id)}" data-v="1" class="${eleg ? "on" : ""}">Recebe</button><button data-eleg="${esc(x.p.id)}" data-v="0" class="${!eleg ? "on" : ""}">Não recebe</button></span></div>`;
@@ -773,13 +790,18 @@ function renderMetas(base) {
     const r = reguaNS(op, 100), ns = M.ns[op] || {}, dual = op === NORDESTE_JABO;
     const lig = cfg.supervisoresOp[op] || [];
     const nomeSup = n => { const s = sups.find(x => x.n === n); return s ? nomeExibido(s) : n; };
-    return `<tr><td class="e nome">${esc(op)}</td><td>${base.lista.filter(x => x.p.op === op && x.canal === "VOZ").length}</td>
+    const ehSub = op.includes(SEP_SUB), [pai, sub] = op.split(SEP_SUB);
+    const media = dual && ns.a !== undefined && ns.b !== undefined && ns.a !== "" && ns.b !== "" ? `<span class="sub">média ${r.real.toLocaleString("pt-BR")}%</span>` : "";
+    return `<tr><td class="e">${ehSub ? `<span class="sub">${esc(pai)}</span><span class="nome">↳ ${esc(sub)}</span>` : `<span class="nome">${esc(op)}</span>`}
+        <span class="sub">${ehSub ? `<button class="link" data-delsub="${esc(op)}">excluir sub-operação</button>` : `<button class="link" data-novasub="${esc(op)}">+ sub-operação</button> · <button class="link" data-ocultaop="${esc(op)}" title="Some com a operação e as pessoas dela de todas as telas">ocultar</button>`}</span></td>
+      <td>${base.lista.filter(x => x.op === op && x.canal === "VOZ").length}</td>
       <td><input class="curto" type="text" inputmode="decimal" data-meta="${esc(op)}" value="${esc(cfg.metas[op] ?? 80)}"></td>
-      <td>${dual ? `<input class="curto" type="text" inputmode="decimal" data-ns="${esc(op)}" data-k="a" value="${esc(ns.a ?? "")}" placeholder="Nordeste"> <input class="curto" type="text" inputmode="decimal" data-ns="${esc(op)}" data-k="b" value="${esc(ns.b ?? "")}" placeholder="Jabotic.">` : `<input class="curto" type="text" inputmode="decimal" data-ns="${esc(op)}" data-k="a" value="${esc(ns.a ?? "")}">`}</td>
+      <td>${dual ? `<input class="curto" type="text" inputmode="decimal" data-ns="${esc(op)}" data-k="a" value="${esc(ns.a ?? "")}" placeholder="Nordeste"> <input class="curto" type="text" inputmode="decimal" data-ns="${esc(op)}" data-k="b" value="${esc(ns.b ?? "")}" placeholder="Jabotic.">${media}` : `<input class="curto" type="text" inputmode="decimal" data-ns="${esc(op)}" data-k="a" value="${esc(ns.a ?? "")}">`}</td>
       <td><span class="selo ${r.pct >= 100 ? "s-verde" : r.pct > 0 ? "s-ambar" : "s-rosa"}">${r.pct.toLocaleString("pt-BR")}%</span></td>
       <td class="e"><div class="chips">${lig.map(n => `<span class="chip">${esc(nomeSup(n))}<button data-tirasup="${esc(op)}" data-n="${esc(n)}" title="Tirar">×</button></span>`).join("")}
         <select class="add-sel" data-addsup="${esc(op)}"><option value="">+ supervisor</option>${sups.filter(s => !lig.includes(s.n)).map(s => `<option value="${esc(s.n)}">${esc(nomeExibido(s))}</option>`).join("")}</select></div></td></tr>`;
   }).join("") : `<tr><td colspan="6" class="zero">Importe a Jornada para listar as operações.</td></tr>`;
+  $("ops-ocultas").innerHTML = base.opsEscondidas.length ? `<details><summary class="link" style="cursor:pointer">${base.opsEscondidas.length} operação(ões) ocultas</summary>${base.opsEscondidas.map(op => `<div class="pend"><div class="q"><b>${esc(op)}</b></div><button class="btn" data-mostraop="${esc(op)}">Mostrar de novo</button></div>`).join("")}</details>` : "";
 
   $("lista-cart").innerHTML = Object.keys(cfg.carteiras).sort().map(c => `<div class="cart"><div class="cart-topo"><b>${esc(c)}</b><button class="x" data-delcart="${esc(c)}" title="Excluir carteira">Excluir</button></div>
     ${linhasIndicadores(cfg.carteiras[c].indicadores, `data-cart="${esc(c)}"`, false)}
@@ -802,13 +824,13 @@ function linhasIndicadores(lista, attr, comApurado) {
 }
 
 function filtroOps(sel, base) {
-  const atual = sel.value, ops = [...new Set(base.lista.map(x => x.p.op))].sort();
+  const atual = sel.value, ops = [...new Set(base.lista.map(x => x.op))].sort();
   sel.innerHTML = `<option value="">Todas as operações</option>` + ops.map(o => `<option ${o === atual ? "selected" : ""}>${esc(o)}</option>`).join("");
 }
 function filtrar(base, busca, op) {
   const b = norm(busca);
-  return base.lista.concat(base.fora).filter(x => (!op || x.p.op === op) && (!b || norm(nomeExibido(x.p)).includes(b) || x.p.n.includes(b)))
-    .sort((a, c) => a.p.op.localeCompare(c.p.op) || nomeExibido(a.p).localeCompare(nomeExibido(c.p)));
+  return base.lista.concat(base.fora).filter(x => (!op || x.op === op) && (!b || norm(nomeExibido(x.p)).includes(b) || x.p.n.includes(b)))
+    .sort((a, c) => a.op.localeCompare(c.op) || nomeExibido(a.p).localeCompare(nomeExibido(c.p)));
 }
 
 function renderLancamentos(base) {
@@ -816,9 +838,11 @@ function renderLancamentos(base) {
   const lista = filtrar(base, $("busca-l").value, $("op-l").value);
   $("tb-lanc").innerHTML = lista.length ? lista.map(x => {
     const id = esc(x.p.id), carts = Object.keys(x.e.digital).filter(c => x.e.digital[c].on);
-    if (x.semMeta) return `<tr style="opacity:.6"><td class="e"><span class="nome">${esc(nomeExibido(x.p))}</span><span class="sub">${esc(x.p.op)}</span></td>
+    if (x.semMeta) return `<tr style="opacity:.6"><td class="e"><span class="nome">${esc(nomeExibido(x.p))}</span><span class="sub">${esc(x.op)}</span></td>
       <td>${segCanal(x)}</td><td colspan="5" class="zero">${ROTULO_SIT[x.canal]}: fora da apuração deste mês</td></tr>`;
-    return `<tr><td class="e"><span class="nome">${esc(nomeExibido(x.p))}</span><span class="sub">${esc(x.p.op)}</span></td>
+    const subs = (cfg.subops || {})[x.p.op] || [];
+    const selSub = subs.length ? `<select class="add-sel" data-subpessoa="${id}" style="margin-top:.2rem"><option value="">${esc(x.p.op)}</option>${subs.map(sb => `<option value="${esc(sb)}" ${x.op === x.p.op + SEP_SUB + sb ? "selected" : ""}>↳ ${esc(sb)}</option>`).join("")}</select>` : `<span class="sub">${esc(x.op)}</span>`;
+    return `<tr><td class="e"><span class="nome">${esc(nomeExibido(x.p))}</span>${selSub}</td>
       <td>${segCanal(x)}</td>
       <td><input class="curto" type="number" min="0" data-lanc="${id}" data-campo="faltas" value="${x.faltas}"></td>
       <td><input class="curto" type="number" min="0" data-lanc="${id}" data-campo="adv" value="${num(x.e.adv)}"></td>
@@ -829,7 +853,7 @@ function renderLancamentos(base) {
 
   const linhas = [];
   calcularSupervisoresBase(base).forEach(({ s, ops }) => ops.forEach(op => {
-    const k = op + "|" + s.n, m = M.sup[k] || {}, hcAuto = base.lista.filter(x => x.p.op === op).length;
+    const k = op + "|" + s.n, m = M.sup[k] || {}, hcAuto = base.lista.filter(x => x.op === op).length;
     linhas.push(`<tr><td class="e nome">${esc(nomeExibido(s))}</td><td class="e">${esc(op)}</td>
       <td><input class="curto" type="number" min="0" data-sup="${esc(k)}" data-campo="hc" value="${m.hc ?? hcAuto}"></td>
       <td><input class="curto" type="number" min="0" data-sup="${esc(k)}" data-campo="desl" value="${num(m.desl)}"></td>
@@ -857,11 +881,11 @@ function renderResultado(base) {
     <div class="kpi t"><span>Total do mês</span><b>${brl(tv + td + ts)}</b><small>${recebem} de ${calc.length} atendentes recebem${base.fora.length ? ` · ${base.fora.length} sem meta` : ""}</small></div>`;
 
   const b = norm($("busca-r").value), op = $("op-r").value;
-  const lista = calc.filter(y => (!op || y.x.p.op === op) && (!b || norm(nomeExibido(y.x.p)).includes(b)) && (filtroR === "todos" || (filtroR === "recebe" ? y.c.total > 0 : y.c.total === 0)))
-    .sort((a, c) => a.x.p.op.localeCompare(c.x.p.op) || nomeExibido(a.x.p).localeCompare(nomeExibido(c.x.p)));
+  const lista = calc.filter(y => (!op || y.x.op === op) && (!b || norm(nomeExibido(y.x.p)).includes(b)) && (filtroR === "todos" || (filtroR === "recebe" ? y.c.total > 0 : y.c.total === 0)))
+    .sort((a, c) => a.x.op.localeCompare(c.x.op) || nomeExibido(a.x.p).localeCompare(nomeExibido(c.x.p)));
   const v = (n, neg) => n ? `<span class="dinheiro">${neg ? "− " : ""}${brl(n)}</span>` : `<span class="zero">—</span>`;
   $("tb-res").innerHTML = lista.length ? lista.map(({ x, c }) => `<tr class="clicavel" data-conta="${esc(x.p.id)}">
-      <td class="e"><span class="nome">${esc(nomeExibido(x.p))}</span><span class="sub">${esc(x.p.op)}${!c.elegivel ? ` · <span style="color:var(--rosa)">menos de ${V().diasMin} dias</span>` : ""}</span></td>
+      <td class="e"><span class="nome">${esc(nomeExibido(x.p))}</span><span class="sub">${esc(x.op)}${!c.elegivel ? ` · <span style="color:var(--rosa)">menos de ${V().diasMin} dias</span>` : ""}</span></td>
       <td><span class="selo ${x.canal === "DIGITAL" ? "s-roxo" : "s-azul"}">${x.canal === "DIGITAL" ? "Digital" : "Voz"}</span></td>
       <td class="d">${v(c.p1)}</td><td class="d">${v(c.p2)}</td><td class="d" style="color:var(--rosa)">${v(c.desc, true)}</td>
       <td class="d ${c.total ? "total" : "zero"}">${brl(c.total)}</td></tr>`).join("") : `<tr><td colspan="6" class="zero">Nenhum atendente.</td></tr>`;
@@ -883,7 +907,7 @@ function abrirConta(id) {
   const base = montar(), x = base.lista.find(y => y.p.id === id); if (!x) return;
   const c = calcularAtendente(x); abertoConta = { tipo:"at", x, c };
   $("c-nome").textContent = nomeExibido(x.p);
-  $("c-sub").textContent = `${x.p.op} · ${x.canal === "DIGITAL" ? "Digital" : "Voz"} · ${x.contados} dias no mês · ${rotuloMes(M.mes)}`;
+  $("c-sub").textContent = `${x.op} · ${x.canal === "DIGITAL" ? "Digital" : "Voz"} · ${x.contados} dias no mês · ${rotuloMes(M.mes)}`;
   $("c-tabela").innerHTML = c.linhas.map(([t, val]) => `<tr class="${val < 0 ? "menos" : ""}"><td>${esc(t)}</td><td>${val < 0 ? "− " + brl(-val) : brl(val)}</td></tr>`).join("") +
     `<tr class="fim"><td>Total a receber</td><td>${brl(c.total)}</td></tr>`;
   $("c-social").classList.remove("hidden");
@@ -930,7 +954,7 @@ function desenharCard(titulo, sub, linhas, total) {
   g.font = "800 28px system-ui, sans-serif"; g.textAlign = "right"; g.fillText(brl(total), W - 56, y + 47); g.textAlign = "left";
   return cv;
 }
-function cardAtendente(x, c) { return desenharCard(nomeExibido(x.p), `${x.p.op} · ${x.canal === "DIGITAL" ? "Canal digital" : "Voz"}`, c.linhas, c.total); }
+function cardAtendente(x, c) { return desenharCard(nomeExibido(x.p), `${x.op} · ${x.canal === "DIGITAL" ? "Canal digital" : "Voz"}`, c.linhas, c.total); }
 function cardSup(s) {
   const l = []; s.rows.forEach(r => { l.push([`${r.op} · NS ${r.ns.real}%`, r.ns.valor]); if (r.turn) l.push(["Turnover", -r.turn]); if (r.err) l.push(["Erros", -r.err]); });
   if (s.rows.length > 1) l.push([`Média de ${s.rows.length} operações`, s.total]);
@@ -947,7 +971,7 @@ $("c-card").onclick = () => {
 $("btn-cards").onclick = async () => {
   const base = montar(), zip = new JSZip();
   const blob = cv => new Promise(r => cv.toBlob(r, "image/png"));
-  for (const x of base.lista) zip.file(`atendentes/${nomeArq(x.p.op)}/${nomeArq(nomeExibido(x.p))}.png`, await blob(cardAtendente(x, calcularAtendente(x))));
+  for (const x of base.lista) zip.file(`atendentes/${nomeArq(x.op)}/${nomeArq(nomeExibido(x.p))}.png`, await blob(cardAtendente(x, calcularAtendente(x))));
   for (const s of calcularSupervisores(base)) zip.file(`supervisores/${nomeArq(nomeExibido(s.s))}.png`, await blob(cardSup(s)));
   const url = URL.createObjectURL(await zip.generateAsync({ type:"blob" }));
   baixar(url, `Cards_Bonus_${M.mes}.zip`); setTimeout(() => URL.revokeObjectURL(url), 5000);
@@ -1033,6 +1057,21 @@ document.addEventListener("click", e => {
     mudarSituacao(d.canal, d.v); return;
   }
   if (d.ocultar) { (cfg.ocultos = cfg.ocultos || {})[d.ocultar] = true; salvarTudo(); render(); toast("Atendente oculto. Para trazer de volta, abra \"atendentes ocultos\" em Pendências."); return; }
+  if (d.novasub) {
+    const n = prompt(`Nome da sub-operação de ${d.novasub} (ex.: SAC, AGENDAMENTO):`); if (!n || !norm(n)) return;
+    const l = ((cfg.subops = cfg.subops || {})[d.novasub] = cfg.subops[d.novasub] || []);
+    if (!l.includes(norm(n))) l.push(norm(n));
+    salvarTudo(); render(); toast("Sub-operação criada. Em Lançamentos, escolha quem é dela."); return;
+  }
+  if (d.delsub) {
+    const [pai, sub] = d.delsub.split(SEP_SUB);
+    if (!confirm(`Excluir a sub-operação ${sub}? Quem estava nela volta para ${pai}.`)) return;
+    cfg.subops[pai] = (cfg.subops[pai] || []).filter(x => x !== sub);
+    Object.keys(cfg.subopPessoa || {}).forEach(id => { if (cfg.subopPessoa[id] === sub && id.split("|")[0] && M.ponto.some(p => p.id === id && p.op === pai)) delete cfg.subopPessoa[id]; });
+    salvarTudo(); render(); return;
+  }
+  if (d.ocultaop) { if (!confirm(`Ocultar ${d.ocultaop}? A operação e as pessoas dela somem de todas as telas, neste e nos próximos meses.`)) return; (cfg.opsOcultas = cfg.opsOcultas || {})[d.ocultaop] = true; salvarTudo(); render(); return; }
+  if (d.mostraop) { delete (cfg.opsOcultas || {})[d.mostraop]; salvarTudo(); render(); return; }
   if (d.mostrar) { delete (cfg.ocultos || {})[d.mostrar]; salvarTudo(); render(); return; }
   if (d.aus) { pessoaDe(d.aus).ausencia = d.v === "1"; salvarTudo(); render(); return; }
   if (d.eleg) { pessoaDe(d.eleg).elegivel = d.v === "1"; salvarTudo(); render(); return; }
@@ -1048,6 +1087,7 @@ document.querySelector("main").addEventListener("change", e => {
   if (M.fechado) return;
   if (d.meta) cfg.metas[d.meta] = t.value;
   else if (d.ns) { M.ns[d.ns] = M.ns[d.ns] || {}; M.ns[d.ns][d.k] = t.value; }
+  else if (d.subpessoa) { const m = (cfg.subopPessoa = cfg.subopPessoa || {}); if (t.value) m[d.subpessoa] = t.value; else delete m[d.subpessoa]; }
   else if (d.canalsel) { if (t.value) mudarSituacao(d.canalsel, t.value); return; }
   else if (d.addsup) { if (t.value) (cfg.supervisoresOp[d.addsup] = cfg.supervisoresOp[d.addsup] || []).push(t.value); }
   else if (d.cart) { const i = cfg.carteiras[d.cart].indicadores[+d.k]; if (d.campo === "tipo") [i.regra, i.formato] = t.value.split("|"); else i[d.campo] = t.value; }
@@ -1088,7 +1128,7 @@ $("cfg-salvar").onclick = () => { if (M.fechado) return $("dlg-config").close();
 $("btn-excel").onclick = () => {
   const base = montar(), wb = XLSX.utils.book_new();
   const at = base.lista.map(x => { const c = calcularAtendente(x); return {
-    "Atendente":nomeExibido(x.p), "Nome no ponto":x.p.nome, "Operação":x.p.op, "Canal":x.canal, "Dias no mês":x.contados, "Recebe (dias)":c.elegivel ? "Sim" : "Não",
+    "Atendente":nomeExibido(x.p), "Nome no ponto":x.p.nome, "Operação":x.op, "Canal":x.canal, "Dias no mês":x.contados, "Recebe (dias)":c.elegivel ? "Sim" : "Não",
     "Pesquisa %":x.i ? x.i.pesq : "", "Pilar 1":c.p1, "Pilar 2":c.p2, "Faltas":x.faltas, "Advertências":num(x.e.adv), "Erros":num(x.e.erros), "Suspensão":x.e.susp ? "Sim" : "Não",
     "Descontos":c.desc, "Total":c.total, "Detalhe":c.linhas.map(([t, v]) => `${t}: ${brl(v)}`).join(" | ") }; });
   const sp = calcularSupervisores(base).flatMap(s => s.rows.map(r => ({ "Supervisor":nomeExibido(s.s), "Operação":r.op, "NS %":r.ns.real, "Meta %":r.ns.meta, "Bruto NS":r.ns.valor,
