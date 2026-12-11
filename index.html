@@ -7,6 +7,7 @@
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
+<script src="ns-comum.js"></script>
 <style>
   :root { --bg:#0f172a; --card:#1e293b; --txt:#e2e8f0; --muted:#94a3b8; --acc:#38bdf8; }
   * { box-sizing:border-box; }
@@ -111,6 +112,10 @@
   html[data-tema="claro"] #dlg::backdrop { background:rgba(15,23,42,.4); }
   html[data-tema="claro"] .dlg-salvar { color:#fff; }
   html[data-tema="claro"] .dlg-corpo input, html[data-tema="claro"] .dlg-corpo textarea { background:#fff; }
+  .ns-grade { display:grid; grid-template-columns:1fr auto; gap:.3rem .6rem; align-items:center; font-size:.9rem; }
+  .ns-grade .ns-nome { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ns-grade .ns-val { min-width:4.8rem; text-align:center; padding:.15rem .5rem; border-radius:999px; font-weight:700; background:var(--ns-bg); color:var(--ns-c); }
+  .bloco h3 a { color:var(--acc); font-size:.8rem; font-weight:600; text-decoration:none; }
   .aviso-sql { background:#7f1d1d; color:#fff; padding:.8rem 1rem; border-radius:10px; margin-bottom:1rem; font-size:.9rem; }
   html[data-tema="claro"] .bloco, html[data-tema="claro"] .menu { box-shadow:0 1px 3px rgba(15,23,42,.08); border-color:#e2e8f0; }
   html[data-tema="claro"] .menu { box-shadow:0 12px 30px rgba(15,23,42,.18); }
@@ -150,6 +155,8 @@
   <nav id="menu" class="menu hidden" aria-label="Ferramentas"></nav>
   <main>
     <div id="aviso-sql" class="aviso-sql hidden">O Meu Dia ainda não está pronto no banco: rode o script <b>05_meu_dia.sql</b> no Supabase (SQL Editor) e recarregue a página.</div>
+
+    <div id="ns-faixa" class="ns-faixa hidden"></div>
 
     <div class="topo-dia">
       <div>
@@ -206,6 +213,13 @@
       </div>
 
       <div class="coluna">
+        <!-- NS do mês -->
+        <section class="bloco hidden" id="bloco-ns">
+          <h3>📈 NS 20s do mês <a href="ferramentas/ns.html">ver detalhes →</a></h3>
+          <div class="ns-grade" id="ns-grade"></div>
+          <div class="vazio-txt" id="ns-sub" style="margin-top:.4rem"></div>
+        </section>
+
         <!-- Lembretes -->
         <section class="bloco">
           <h3>🔔 Lembretes</h3>
@@ -270,6 +284,7 @@
   const FERRAMENTAS = [
     { id: "mapa-sala-07", icone: "🗺️", nome: "Mapa da sala 07", descricao: "Quem está em cada PA da sala 7", link: "ferramentas/mapa-sala-07.html" },
     { id: "controle-hc", icone: "👥", nome: "Controle de HC", descricao: "Headcount das operações e vagas para abrir", link: "ferramentas/controle-hc.html" },
+    { id: "ns", icone: "📈", nome: "NS das operações", descricao: "NS 20s, metas e tudo dos e-mails de consolidado", link: "ferramentas/ns.html" },
     { id: "apuracao-bonus", icone: "💰", nome: "Apuração de Bônus", descricao: "Bônus e metas de atendentes e supervisores", link: "ferramentas/apuracao-bonus.html" },
   ];
   const PESSOAS_PADRAO = ["Monica", "Thayna", "Manuela", "Renata"];
@@ -635,6 +650,24 @@
     $("hist-dia").value = maisDias(-1); $("hist-dia").max = hoje();
     montarMenu();
     carregar();
+    carregarNS();
+  }
+
+  // ---------- NS do mês (vem da aba NS) ----------
+  async function carregarNS() {
+    const { porOperacao, erro } = await nsCarregar(40);
+    if (erro) { $("bloco-ns").classList.add("hidden"); return; } // tabela ainda não criada
+    const atuais = nsAtuais(porOperacao);
+    if (!atuais.some((c) => c.reg)) { $("bloco-ns").classList.add("hidden"); return; }
+    $("ns-grade").innerHTML = atuais.map((c) => {
+      const cor = c.reg ? nsCor(c.mes, c.op.meta) : "cinza";
+      const meta = c.op.meta === null ? "sem meta" : `meta ${c.op.meta}%`;
+      return `<span class="ns-nome" title="${c.op.nome} · ${meta}">${c.op.nome.replace("Unimed ", "")}</span><span class="ns-val ns-${cor}" title="${meta}">${c.reg ? nsPct(c.mes) : "—"}</span>`;
+    }).join("");
+    const ult = atuais.filter((c) => c.reg).map((c) => c.reg.data_email).sort().pop();
+    $("ns-sub").textContent = `Acumulado do mês · e-mail de ${nsDataBR(ult).slice(0, 5)}`;
+    $("bloco-ns").classList.remove("hidden");
+    nsFaixaAlerta($("ns-faixa"), atuais, "ferramentas/ns.html");
   }
 
   function mostrarLogin() {
@@ -655,7 +688,7 @@
   $("sair").addEventListener("click", async () => { await sb.auth.signOut(); mostrarLogin(); });
 
   // Ao voltar para a aba (ex.: no dia seguinte), atualiza.
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && usuario) carregar(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && usuario) { carregar(); carregarNS(); } });
 
   sb.auth.getSession().then(({ data }) => {
     if (data.session) montarPainel(data.session.user); else mostrarLogin();

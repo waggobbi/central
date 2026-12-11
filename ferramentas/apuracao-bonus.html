@@ -7,6 +7,7 @@
 <link rel="icon" type="image/svg+xml" href="../favicon.svg">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../config.js"></script>
+<script src="../ns-comum.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <style>
@@ -238,8 +239,8 @@
   <!-- 3. Metas -->
   <section data-passo="3" class="hidden">
     <div class="bloco">
-      <h2>Operações de voz</h2>
-      <p class="dica">Informe a meta e o NS atingido. Entre a meta e <span class="v-regua">10</span> pontos abaixo dela o bônus de NS é proporcional. Os supervisores ficam salvos para os próximos meses.</p>
+      <h2>Operações de voz <button class="btn" id="btn-ns-email" title="Troca todos os NS atingidos pelos números dos e-mails de consolidado">📧 Usar NS dos e-mails</button></h2>
+      <p class="dica">O NS atingido vem sozinho dos e-mails de consolidado (📧) quando o campo está vazio; você pode editar à vontade. Informe a meta e o NS atingido. Entre a meta e <span class="v-regua">10</span> pontos abaixo dela o bônus de NS é proporcional. Os supervisores ficam salvos para os próximos meses.</p>
       <div class="tabela"><table>
         <thead><tr><th class="e">Operação</th><th>Atend.</th><th>Meta NS %</th><th>NS atingido %</th><th>Paga do NS</th><th class="e">Supervisor(es)</th></tr></thead>
         <tbody id="tb-ops"></tbody>
@@ -823,8 +824,52 @@ function segCanal(x, completo) {
   return `<span class="seg">${botoes}</span> ${menu}`;
 }
 
+// ---------- NS vindo dos e-mails de consolidado (aba NS) ----------
+let NS_POR = null; // { email -> [registros] } ou null se a aba NS ainda não existe
+const semAcento = t => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+function nsOpDoBonus(op) {
+  const [pai, sub = ""] = op.split(SEP_SUB).map(semAcento);
+  if (pai.includes("ARARAQUARA")) {
+    if (/\bAG/.test(sub)) return NS_OPERACOES.find(o => o.id === "araraquara-ag");
+    if (/SAC/.test(sub)) return NS_OPERACOES.find(o => o.id === "araraquara-sac");
+    return { id:"araraquara", nome:"Unimed Araraquara", email:"araraquara", meta:80 };
+  }
+  const mapa = [["NORDESTE", "nordeste-paulista"], ["JABOTICABAL", "jaboticabal"], ["RONDONIA", "centro-rondonia"], ["LIMEIRA", "limeira"],
+                ["JUNDIAI", "jundiai"], ["SALTO", "salto-itu"], ["ITU", "salto-itu"], ["OESTE", "oeste-saude"]];
+  const achou = mapa.find(([k]) => pai.includes(k));
+  return achou ? NS_OPERACOES.find(o => o.id === achou[1]) : null;
+}
+function nsDoEmail(nsOp) {
+  if (!NS_POR || !nsOp || !M) return null;
+  const reg = (NS_POR[nsOp.email] || []).find(r => nsMesDe(r) === M.mes);
+  if (!reg) return null;
+  const c = nsCalcular(nsOp, reg);
+  return isNaN(c.mes) ? null : { valor:c.mes.toFixed(2).replace(".", ","), data:reg.data_email };
+}
+// Campos do NS de uma operação do bônus: [[chave, operação NS], ...]
+function camposNS(op) {
+  if (op === NORDESTE_JABO) return [["a", NS_OPERACOES.find(o => o.id === "nordeste-paulista")], ["b", NS_OPERACOES.find(o => o.id === "jaboticabal")]];
+  return [["a", nsOpDoBonus(op)]];
+}
+// Preenche só os campos vazios. sobrescrever = true troca todos.
+function aplicarNSdosEmails(ops, sobrescrever) {
+  if (!NS_POR || !M || M.fechado) return 0;
+  let n = 0;
+  for (const op of ops) for (const [k, nsOp] of camposNS(op)) {
+    const e = nsDoEmail(nsOp); if (!e) continue;
+    const ns = (M.ns[op] = M.ns[op] || {});
+    if ((sobrescrever || ns[k] === undefined || ns[k] === "") && ns[k] !== e.valor) { ns[k] = e.valor; n++; }
+  }
+  return n;
+}
+function marcaEmail(op, k) {
+  const par = camposNS(op).find(([kk]) => kk === k), e = par && nsDoEmail(par[1]);
+  return e && (M.ns[op] || {})[k] === e.valor ? `<span title="Veio do e-mail de ${nsDataBR(e.data)} (pode editar)" style="cursor:help">📧</span>` : "";
+}
+
 function renderMetas(base) {
   const ops = opsAtivas(base);
+  if (aplicarNSdosEmails(ops, false)) salvarTudo();
   const sups = base.sups.slice().sort((a, b) => a.n.localeCompare(b.n));
   $("tb-ops").innerHTML = ops.length ? ops.map(op => {
     const r = reguaNS(op, 100), ns = M.ns[op] || {}, dual = op === NORDESTE_JABO;
@@ -836,7 +881,7 @@ function renderMetas(base) {
         <span class="sub">${ehSub ? `<button class="link" data-delsub="${esc(op)}">excluir sub-operação</button>` : `<button class="link" data-novasub="${esc(op)}">+ sub-operação</button> · <button class="link" data-ocultaop="${esc(op)}" title="Some com a operação e as pessoas dela de todas as telas">ocultar</button>`}</span></td>
       <td>${base.lista.filter(x => x.op === op && x.canal === "VOZ").length}</td>
       <td><input class="curto" type="text" inputmode="decimal" data-meta="${esc(op)}" value="${esc(cfg.metas[op] ?? 80)}"></td>
-      <td>${dual ? `<input class="curto" type="text" inputmode="decimal" data-ns="${esc(op)}" data-k="a" value="${esc(ns.a ?? "")}" placeholder="Nordeste"> <input class="curto" type="text" inputmode="decimal" data-ns="${esc(op)}" data-k="b" value="${esc(ns.b ?? "")}" placeholder="Jabotic.">${media}` : `<input class="curto" type="text" inputmode="decimal" data-ns="${esc(op)}" data-k="a" value="${esc(ns.a ?? "")}">`}</td>
+      <td>${dual ? `<input class="curto" type="text" inputmode="decimal" data-ns="${esc(op)}" data-k="a" value="${esc(ns.a ?? "")}" placeholder="Nordeste">${marcaEmail(op, "a")} <input class="curto" type="text" inputmode="decimal" data-ns="${esc(op)}" data-k="b" value="${esc(ns.b ?? "")}" placeholder="Jabotic.">${marcaEmail(op, "b")}${media}` : `<input class="curto" type="text" inputmode="decimal" data-ns="${esc(op)}" data-k="a" value="${esc(ns.a ?? "")}">${marcaEmail(op, "a")}`}</td>
       <td><span class="selo ${r.pct >= 100 ? "s-verde" : r.pct > 0 ? "s-ambar" : "s-rosa"}">${r.pct.toLocaleString("pt-BR")}%</span></td>
       <td class="e"><div class="chips">${lig.map(n => `<span class="chip">${esc(nomeSup(n))}<button data-tirasup="${esc(op)}" data-n="${esc(n)}" title="Tirar">×</button></span>`).join("")}
         <select class="add-sel" data-addsup="${esc(op)}"><option value="">+ supervisor</option>${sups.filter(s => !lig.includes(s.n)).map(s => `<option value="${esc(s.n)}">${esc(nomeExibido(s))}</option>`).join("")}</select></div></td></tr>`;
@@ -1138,6 +1183,15 @@ function rotuloMesLongo(m) { const [a, mm] = m.split("-"); return ["JANEIRO","FE
 const nomeArq = s => norm(s).replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "");
 function baixar(url, nome) { const a = document.createElement("a"); a.href = url; a.download = nome; a.click(); }
 
+$("btn-ns-email").onclick = () => {
+  if (!NS_POR) return toast("A aba NS ainda não tem dados (rode o SQL 07 e aguarde a primeira leitura dos e-mails).");
+  if (M.fechado) return toast("Mês fechado: reabra para alterar.");
+  if (!confirm(`Trocar todos os NS atingidos de ${rotuloMes(M.mes)} pelos números dos e-mails de consolidado?`)) return;
+  const n = aplicarNSdosEmails(opsAtivas(montar()), true);
+  if (n) salvarTudo();
+  toast(n ? `${n} NS atualizado(s) pelos e-mails.` : "Nenhum NS dos e-mails encontrado para este mês.");
+  render();
+};
 $("c-card").onclick = () => {
   const a = abertoConta; if (!a) return;
   const cv = a.tipo === "at" ? cardAtendente(a.x, a.c) : cardSup(a.s);
@@ -1354,6 +1408,7 @@ sb.auth.getSession().then(async ({ data }) => {
   catch (e) { console.error(e); }
   try { const { data, error } = await sb.from("hc_operacoes").select("nome, contrato").order("ordem"); if (error) throw error; hcOps = data || []; }
   catch (e) { console.error("Controle de HC", e); }
+  try { const r = await nsCarregar(75); NS_POR = r.erro ? null : r.porOperacao; } catch (e) { console.error("NS", e); }
   const h = new Date(); h.setMonth(h.getMonth() - 1);
   const m = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, "0")}`;
   $("mes").value = m;
