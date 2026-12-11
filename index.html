@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Central Operacional</title>
+<title>Meu Dia · Central Operacional</title>
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
@@ -35,6 +35,72 @@
   .card h2 { font-size:1.05rem; margin:.6rem 0 .3rem; }
   .card p { margin:0; color:var(--muted); font-size:.85rem; }
   .card.vazio { border:1px dashed #334155; background:transparent; }
+
+  /* ---------- Menu de ferramentas ---------- */
+  .h-esq { display:flex; align-items:center; gap:.9rem; }
+  .menu-btn { background:var(--card); color:var(--txt); border:1px solid var(--linha); padding:.45rem .85rem; font-size:.9rem; font-weight:600; }
+  .menu-btn:hover, .menu-btn[aria-expanded="true"] { border-color:var(--acc); }
+  .menu { position:absolute; top:3.6rem; left:1.5rem; z-index:20; background:var(--card); border:1px solid var(--linha); border-radius:12px; padding:.4rem; min-width:290px; box-shadow:0 12px 30px rgba(0,0,0,.35); display:flex; flex-direction:column; }
+  .menu a { display:flex; gap:.7rem; align-items:center; padding:.6rem .7rem; border-radius:9px; color:var(--txt); text-decoration:none; }
+  .menu a:hover { background:var(--card2); }
+  .menu .icone { font-size:1.4rem; }
+  .menu b { display:block; font-size:.92rem; }
+  .menu small { color:var(--muted); font-size:.78rem; }
+  #painel { position:relative; }
+  /* ---------- Meu Dia ---------- */
+  :root { --card2:#273449; --linha:#334155; --rosa:#f472b6; --rosa-bg:#3b1530; --ambar:#fbbf24; --ambar-bg:#3a2a0b; --verde:#4ade80; --verde-bg:#0f2e1c; }
+  .topo-dia { margin-bottom:1rem; }
+  .topo-dia h2 { margin:0; font-size:1.5rem; }
+  .topo-dia p { margin:.2rem 0 0; color:var(--muted); }
+  .colunas { display:grid; grid-template-columns:7fr 5fr; gap:1rem; align-items:start; }
+  @media (max-width:900px) { .colunas { grid-template-columns:1fr; } header h1 { font-size:1rem; } }
+  .coluna { display:flex; flex-direction:column; gap:1rem; min-width:0; }
+  .bloco { background:var(--card); border-radius:14px; padding:1rem; border:1px solid var(--linha); }
+  .bloco h3 { margin:0 0 .75rem; font-size:1rem; display:flex; justify-content:space-between; align-items:center; gap:.5rem; flex-wrap:wrap; }
+  .bloco h3 small { color:var(--muted); font-weight:400; font-size:.8rem; }
+  .bloco.prio { border-color:var(--ambar); }
+  .add { display:flex; gap:.4rem; flex-wrap:wrap; margin-bottom:.6rem; }
+  .add input { flex:1; min-width:120px; padding:.5rem .6rem; font-size:.9rem; border-radius:8px; border:1px solid var(--linha); background:var(--bg); color:var(--txt); font-family:inherit; width:auto; }
+  .add input[type=date] { flex:0 0 auto; min-width:0; }
+  .add button { padding:.5rem .9rem; background:var(--acc); color:#0f172a; font-weight:600; font-size:.9rem; }
+  .lista { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:.3rem; }
+  .item { display:flex; align-items:center; gap:.55rem; padding:.45rem .55rem; border-radius:9px; background:var(--card2); font-size:.92rem; }
+  .item input[type=checkbox] { width:1.1rem; height:1.1rem; flex:0 0 auto; accent-color:var(--acc); cursor:pointer; padding:0; }
+  .item .txt { flex:1; min-width:0; overflow-wrap:anywhere; }
+  .item.feito .txt { text-decoration:line-through; color:var(--muted); }
+  .item .ic { background:none; color:var(--muted); font-size:.95rem; padding:.15rem .3rem; border-radius:6px; }
+  .item .ic:hover { color:var(--txt); background:var(--bg); }
+  .item .ic.estrela { font-size:1.1rem; }
+  .item .ic.estrela.on { color:var(--ambar); }
+  .tag { display:inline-block; font-size:.72rem; font-weight:700; padding:.08rem .45rem; border-radius:999px; background:var(--bg); color:var(--muted); margin-left:.35rem; white-space:nowrap; text-decoration:none; }
+  .tag.atrasado { background:var(--rosa-bg); color:var(--rosa); }
+  .tag.hoje { background:var(--ambar-bg); color:var(--ambar); }
+  .tag.ok { background:var(--verde-bg); color:var(--verde); }
+  .vazio-txt { color:var(--muted); font-size:.85rem; padding:.3rem .1rem; }
+  .chips { display:flex; gap:.35rem; flex-wrap:wrap; margin-bottom:.6rem; }
+  .chip { background:transparent; color:var(--txt); border:1px solid var(--linha); border-radius:999px; padding:.25rem .7rem; font-size:.82rem; }
+  .chip.ativo { border-color:var(--acc); background:#0c4a6e; }
+  .chip b { color:var(--muted); font-weight:600; margin-left:.3rem; }
+  .item select.status { padding:.2rem .3rem; font-size:.8rem; border-radius:6px; border:1px solid var(--linha); background:var(--bg); color:var(--txt); }
+  .item .quem { font-size:.82rem; color:var(--acc); font-weight:700; }
+  .link-mini { background:none; color:var(--muted); font-size:.8rem; padding:.3rem 0; text-decoration:underline; }
+  textarea#notas { width:100%; min-height:220px; resize:vertical; padding:.7rem; border-radius:10px; border:1px solid var(--linha); background:var(--bg); color:var(--txt); font:inherit; font-size:.92rem; line-height:1.45; }
+  .salvo { font-size:.75rem; color:var(--muted); font-weight:400; }
+  .atalhos { display:flex; gap:.4rem; flex-wrap:wrap; }
+  .atalho { display:inline-flex; align-items:center; gap:.3rem; padding:.45rem .75rem; border-radius:9px; background:var(--card2); color:var(--txt); text-decoration:none; font-size:.88rem; border:1px solid var(--linha); }
+  .atalho:hover { border-color:var(--acc); }
+  .atalho .x { background:none; color:var(--rosa); font-size:.85rem; padding:0 .1rem; }
+  .semana .quando .tag { margin-left:0; }
+  .semana .quando { min-width:5.2rem; }
+  .aviso-sql { background:#7f1d1d; color:#fff; padding:.8rem 1rem; border-radius:10px; margin-bottom:1rem; font-size:.9rem; }
+  html[data-tema="claro"] .bloco, html[data-tema="claro"] .menu { box-shadow:0 1px 3px rgba(15,23,42,.08); border-color:#e2e8f0; }
+  html[data-tema="claro"] .menu { box-shadow:0 12px 30px rgba(15,23,42,.18); }
+  html[data-tema="claro"] .bloco.prio { border-color:#f59e0b; }
+  html[data-tema="claro"] .menu-btn, html[data-tema="claro"] .atalho { background:#fff; }
+  html[data-tema="claro"] .add button { color:#fff; }
+  html[data-tema="claro"] .chip.ativo { background:#e0f2fe; }
+  html[data-tema="claro"] .aviso-sql { background:#fee2e2; color:#991b1b; }
+  html[data-tema="claro"] .item select.status { background:#fff; }
 </style>
 <link rel="stylesheet" href="tema.css">
 <script src="tema.js"></script>
@@ -56,58 +122,402 @@
 
 <section id="painel" class="hidden">
   <header>
-    <h1>Central Operacional</h1>
+    <div class="h-esq">
+      <button class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="menu">☰ Ferramentas</button>
+      <h1>Central Operacional</h1>
+    </div>
     <button class="sair" id="sair">Sair</button>
   </header>
+  <nav id="menu" class="menu hidden" aria-label="Ferramentas"></nav>
   <main>
-    <p class="saudacao" id="saudacao"></p>
-    <div class="grid" id="ferramentas"></div>
+    <div id="aviso-sql" class="aviso-sql hidden">O Meu Dia ainda não está pronto no banco: rode o script <b>05_meu_dia.sql</b> no Supabase (SQL Editor) e recarregue a página.</div>
+
+    <div class="topo-dia">
+      <div>
+        <h2 id="saudacao"></h2>
+        <p id="data-hoje"></p>
+      </div>
+    </div>
+
+    <div class="colunas">
+      <div class="coluna">
+        <!-- Prioridades -->
+        <section class="bloco prio">
+          <h3>⭐ Prioridades do dia <small>até 3 · marque a estrela numa tarefa</small></h3>
+          <ul class="lista" id="lista-prio"></ul>
+        </section>
+
+        <!-- Checklist -->
+        <section class="bloco">
+          <h3>✅ Minhas tarefas <small id="cont-tarefas"></small></h3>
+          <form class="add" id="form-tarefa">
+            <input id="tarefa-titulo" placeholder="Nova tarefa…" maxlength="300" required>
+            <input id="tarefa-prazo" type="date" title="Prazo (opcional)">
+            <button type="submit">Adicionar</button>
+          </form>
+          <ul class="lista" id="lista-tarefas"></ul>
+        </section>
+
+        <!-- Delegadas -->
+        <section class="bloco">
+          <h3>🤝 Tarefas delegadas <small id="cont-deleg"></small></h3>
+          <form class="add" id="form-deleg">
+            <input id="deleg-titulo" placeholder="O que foi pedido…" maxlength="300" required>
+            <input id="deleg-pessoa" placeholder="Para quem" list="pessoas" maxlength="80" required style="max-width:160px">
+            <input id="deleg-prazo" type="date" title="Prazo (opcional)">
+            <button type="submit">Delegar</button>
+          </form>
+          <datalist id="pessoas"></datalist>
+          <div class="chips" id="chips-pessoas"></div>
+          <ul class="lista" id="lista-deleg"></ul>
+          <button class="link-mini" id="ver-concluidas" type="button"></button>
+        </section>
+      </div>
+
+      <div class="coluna">
+        <!-- Lembretes -->
+        <section class="bloco">
+          <h3>🔔 Lembretes</h3>
+          <form class="add" id="form-lembrete">
+            <input id="lembrete-texto" placeholder="Ex.: cobrar o RH" maxlength="300" required>
+            <input id="lembrete-data" type="date" required title="Em que dia lembrar">
+            <button type="submit">Lembrar</button>
+          </form>
+          <ul class="lista" id="lista-lembretes"></ul>
+          <button class="link-mini" id="ver-proximos" type="button"></button>
+          <ul class="lista hidden" id="lista-proximos" style="margin-top:.3rem"></ul>
+        </section>
+
+        <!-- Prazos da semana -->
+        <section class="bloco">
+          <h3>📅 Prazos da semana <small>atrasados e próximos 7 dias</small></h3>
+          <ul class="lista semana" id="lista-semana"></ul>
+        </section>
+
+        <!-- Notas -->
+        <section class="bloco">
+          <h3>📝 Bloco de notas <span class="salvo" id="salvo"></span></h3>
+          <textarea id="notas" placeholder="Escreva aqui. Salva sozinho."></textarea>
+        </section>
+
+        <!-- Atalhos -->
+        <section class="bloco">
+          <h3>🔗 Atalhos <button class="link-mini" id="editar-atalhos" type="button">editar</button></h3>
+          <div class="atalhos" id="atalhos"></div>
+          <form class="add hidden" id="form-atalho" style="margin-top:.6rem">
+            <input id="atalho-nome" placeholder="Nome (ex.: Intelix)" maxlength="40" required>
+            <input id="atalho-url" placeholder="Endereço (ex.: intelix.com.br)" maxlength="500" required>
+            <button type="submit">Adicionar</button>
+          </form>
+        </section>
+      </div>
+    </div>
   </main>
 </section>
 
 <script>
-  // === Ferramentas do painel: para adicionar uma, basta incluir um item aqui ===
+  // === Ferramentas do menu: para adicionar uma, basta incluir um item aqui ===
   // "id" é o nome usado na tabela de acessos do Supabase.
   const FERRAMENTAS = [
     { id: "mapa-sala-07", icone: "🗺️", nome: "Mapa da sala 07", descricao: "Quem está em cada PA da sala 7", link: "ferramentas/mapa-sala-07.html" },
     { id: "controle-hc", icone: "👥", nome: "Controle de HC", descricao: "Headcount das operações e vagas para abrir", link: "ferramentas/controle-hc.html" },
     { id: "apuracao-bonus", icone: "💰", nome: "Apuração de Bônus", descricao: "Bônus e metas de atendentes e supervisores", link: "ferramentas/apuracao-bonus.html" },
   ];
+  const PESSOAS_PADRAO = ["Monica", "Thayna", "Manuela", "Renata"];
+  const STATUS = { pendente: "Pendente", andamento: "Em andamento", feito: "Feito" };
 
   const $ = (id) => document.getElementById(id);
+  let usuario = null;
+  let D = { tarefas: [], deleg: [], lembretes: [], atalhos: [] };
+  let filtroPessoa = null, mostrarConcluidas = false, editandoAtalhos = false;
+
+  // ---------- Datas (sempre no horário local) ----------
+  function iso(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+  function hoje() { return iso(new Date()); }
+  function maisDias(n) { const d = new Date(); d.setDate(d.getDate() + n); return iso(d); }
+  function dataBR(s) { const [a, m, d] = s.split("-"); return `${d}/${m}`; }
+  function diaSemana(s) { const [a, m, d] = s.split("-").map(Number); return new Date(a, m - 1, d).toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", ""); }
+  function tagPrazo(prazo) {
+    if (!prazo) return null;
+    const t = hoje();
+    if (prazo < t) return ["atrasado", "atrasado · " + dataBR(prazo)];
+    if (prazo === t) return ["hoje", "hoje"];
+    if (prazo === maisDias(1)) return ["", "amanhã"];
+    return ["", diaSemana(prazo) + " " + dataBR(prazo)];
+  }
+
+  // ---------- Pequenos ajudantes de tela ----------
+  function el(tag, props = {}, ...filhos) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === "class") e.className = v;
+      else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+      else if (k === "text") e.textContent = v;
+      else e.setAttribute(k, v);
+    }
+    for (const f of filhos) if (f) e.append(f);
+    return e;
+  }
+  function tag(t) { return t ? el("span", { class: "tag " + t[0], text: t[1] }) : null; }
+  function vazio(ul, msg) { ul.append(el("li", { class: "vazio-txt", text: msg })); }
+  function falhou(error) { if (error) { console.error(error); alert("Não consegui salvar. Confira a internet e tente de novo."); return true; } return false; }
 
   function saudacao() {
     const h = new Date().getHours();
     return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
   }
 
-  // Mostra só as ferramentas liberadas para o usuário (tabela "acessos").
+  // ---------- Menu de ferramentas ----------
   async function ferramentasLiberadas() {
     const { data, error } = await sb.from("acessos").select("ferramenta");
     if (error) return FERRAMENTAS; // tabela ainda não criada: mostra todas
     const ids = data.map((a) => a.ferramenta);
     return ids.includes("*") ? FERRAMENTAS : FERRAMENTAS.filter((f) => ids.includes(f.id));
   }
+  async function montarMenu() {
+    const menu = $("menu");
+    menu.innerHTML = "";
+    const lista = await ferramentasLiberadas();
+    for (const f of lista) {
+      menu.append(el("a", { href: f.link }, el("span", { class: "icone", text: f.icone }),
+        el("span", {}, el("b", { text: f.nome }), el("small", { text: f.descricao }))));
+    }
+    if (!lista.length) menu.append(el("p", { class: "vazio-txt", text: "Nenhuma ferramenta liberada ainda." }));
+  }
+  function abrirMenu(abrir) {
+    $("menu").classList.toggle("hidden", !abrir);
+    $("menu-btn").setAttribute("aria-expanded", abrir);
+  }
+  $("menu-btn").addEventListener("click", (e) => { e.stopPropagation(); abrirMenu($("menu").classList.contains("hidden")); });
+  document.addEventListener("click", (e) => { if (!$("menu").contains(e.target)) abrirMenu(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") abrirMenu(false); });
 
+  // ---------- Carregar tudo ----------
+  async function carregar() {
+    const inicioHoje = new Date(); inicioHoje.setHours(0, 0, 0, 0);
+    const semanaPassada = new Date(Date.now() - 7 * 864e5);
+    const [n, t, d, l, a] = await Promise.all([
+      sb.from("md_notas").select("texto").maybeSingle(),
+      sb.from("md_tarefas").select("*").or(`feito.eq.false,feito_em.gte.${inicioHoje.toISOString()}`).order("criado_em"),
+      sb.from("md_delegadas").select("*").or(`status.neq.feito,concluido_em.gte.${semanaPassada.toISOString()}`).order("prazo", { nullsFirst: false }).order("criado_em"),
+      sb.from("md_lembretes").select("*").eq("feito", false).order("data"),
+      sb.from("md_atalhos").select("*").order("ordem").order("criado_em"),
+    ]);
+    const erro = [n, t, d, l, a].find((r) => r.error);
+    if (erro) { console.error(erro.error); $("aviso-sql").classList.remove("hidden"); return; }
+    $("aviso-sql").classList.add("hidden");
+    if (document.activeElement !== $("notas")) $("notas").value = n.data ? n.data.texto : "";
+    D = { tarefas: t.data, deleg: d.data, lembretes: l.data, atalhos: a.data };
+    desenhar();
+  }
+
+  function desenhar() { desenharTarefas(); desenharDeleg(); desenharLembretes(); desenharSemana(); desenharAtalhos(); }
+
+  // ---------- Tarefas e prioridades ----------
+  function linhaTarefa(t) {
+    const criado = iso(new Date(t.criado_em));
+    const desde = !t.feito && criado < hoje() && !t.prazo ? ["", "desde " + dataBR(criado)] : null;
+    return el("li", { class: "item" + (t.feito ? " feito" : "") },
+      el("input", { type: "checkbox", ...(t.feito ? { checked: "" } : {}), title: "Marcar como feita", onchange: () => marcarTarefa(t) }),
+      el("span", { class: "txt" }, t.titulo, t.feito ? null : tag(tagPrazo(t.prazo)), tag(desde)),
+      t.feito ? null : el("button", { class: "ic estrela" + (t.prioridade ? " on" : ""), title: t.prioridade ? "Tirar das prioridades" : "Colocar nas prioridades", text: t.prioridade ? "★" : "☆", onclick: () => alternarPrio(t) }),
+      el("button", { class: "ic", title: "Apagar", text: "🗑", onclick: () => apagar("md_tarefas", t.id, "Apagar esta tarefa?") }));
+  }
+  function desenharTarefas() {
+    const prio = D.tarefas.filter((t) => t.prioridade && !t.feito);
+    const ulP = $("lista-prio"); ulP.innerHTML = "";
+    prio.forEach((t) => ulP.append(linhaTarefa(t)));
+    if (!prio.length) vazio(ulP, "Nenhuma prioridade escolhida. Clique na ☆ de uma tarefa.");
+
+    const resto = D.tarefas.filter((t) => !(t.prioridade && !t.feito));
+    resto.sort((a, b) => (a.feito - b.feito) || ((a.prazo || "9") < (b.prazo || "9") ? -1 : (a.prazo || "9") > (b.prazo || "9") ? 1 : 0));
+    const ul = $("lista-tarefas"); ul.innerHTML = "";
+    resto.forEach((t) => ul.append(linhaTarefa(t)));
+    if (!resto.length) vazio(ul, prio.length ? "As outras tarefas aparecem aqui." : "Nada por aqui. Adicione a primeira tarefa.");
+    const abertas = D.tarefas.filter((t) => !t.feito).length, feitas = D.tarefas.length - abertas;
+    $("cont-tarefas").textContent = `${abertas} em aberto · ${feitas} feita${feitas === 1 ? "" : "s"} hoje`;
+  }
+  async function marcarTarefa(t) {
+    const feito = !t.feito;
+    const { error } = await sb.from("md_tarefas").update({ feito, feito_em: feito ? new Date().toISOString() : null, prioridade: feito ? false : t.prioridade }).eq("id", t.id);
+    if (!falhou(error)) carregar();
+  }
+  async function alternarPrio(t) {
+    if (!t.prioridade && D.tarefas.filter((x) => x.prioridade && !x.feito).length >= 3) { alert("Já são 3 prioridades. Tire a estrela de uma antes."); return; }
+    const { error } = await sb.from("md_tarefas").update({ prioridade: !t.prioridade }).eq("id", t.id);
+    if (!falhou(error)) carregar();
+  }
+  $("form-tarefa").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const titulo = $("tarefa-titulo").value.trim(); if (!titulo) return;
+    const { error } = await sb.from("md_tarefas").insert({ titulo, prazo: $("tarefa-prazo").value || null });
+    if (falhou(error)) return;
+    $("tarefa-titulo").value = ""; $("tarefa-prazo").value = ""; $("tarefa-titulo").focus();
+    carregar();
+  });
+
+  // ---------- Delegadas (com filtro por pessoa) ----------
+  function desenharDeleg() {
+    const abertas = D.deleg.filter((d) => d.status !== "feito");
+    const concluidas = D.deleg.filter((d) => d.status === "feito");
+    // Pessoas: as de sempre + quem já recebeu tarefa
+    const nomes = [...new Set([...PESSOAS_PADRAO, ...D.deleg.map((d) => d.pessoa)])];
+    $("pessoas").innerHTML = ""; nomes.forEach((p) => $("pessoas").append(el("option", { value: p })));
+
+    const chips = $("chips-pessoas"); chips.innerHTML = "";
+    const porPessoa = {}; abertas.forEach((d) => porPessoa[d.pessoa] = (porPessoa[d.pessoa] || 0) + 1);
+    const comTarefa = Object.keys(porPessoa).sort((a, b) => a.localeCompare(b, "pt-BR"));
+    if (filtroPessoa && !comTarefa.includes(filtroPessoa) && !concluidas.some((d) => d.pessoa === filtroPessoa)) filtroPessoa = null;
+    if (comTarefa.length > 1 || filtroPessoa) {
+      chips.append(el("button", { class: "chip" + (filtroPessoa ? "" : " ativo"), type: "button", text: "Todas", onclick: () => { filtroPessoa = null; desenharDeleg(); } }));
+      comTarefa.forEach((p) => chips.append(el("button", { class: "chip" + (filtroPessoa === p ? " ativo" : ""), type: "button", onclick: () => { filtroPessoa = filtroPessoa === p ? null : p; desenharDeleg(); } }, p, el("b", { text: porPessoa[p] }))));
+    }
+
+    const filtrar = (lista) => filtroPessoa ? lista.filter((d) => d.pessoa === filtroPessoa) : lista;
+    const ul = $("lista-deleg"); ul.innerHTML = "";
+    const mostrar = filtrar(abertas).concat(mostrarConcluidas ? filtrar(concluidas) : []);
+    mostrar.forEach((d) => {
+      const sel = el("select", { class: "status", title: "Status", onchange: (e) => mudarStatus(d, e.target.value) });
+      for (const [v, txt] of Object.entries(STATUS)) sel.append(el("option", { value: v, text: txt, ...(d.status === v ? { selected: "" } : {}) }));
+      const t = d.status === "feito" ? ["ok", "feito"] : tagPrazo(d.prazo);
+      ul.append(el("li", { class: "item" + (d.status === "feito" ? " feito" : "") },
+        el("span", { class: "txt" }, el("span", { class: "quem", text: d.pessoa + " · " }), d.titulo, tag(t)),
+        sel,
+        el("button", { class: "ic", title: "Apagar", text: "🗑", onclick: () => apagar("md_delegadas", d.id, "Apagar esta tarefa delegada?") })));
+    });
+    if (!mostrar.length) vazio(ul, filtroPessoa ? `Nada em aberto com ${filtroPessoa}.` : "Nenhuma tarefa delegada em aberto.");
+    $("cont-deleg").textContent = abertas.length ? `${abertas.length} em aberto` : "";
+    const nConc = filtrar(concluidas).length;
+    $("ver-concluidas").classList.toggle("hidden", !nConc);
+    $("ver-concluidas").textContent = mostrarConcluidas ? "Esconder concluídas" : `Ver concluídas nos últimos 7 dias (${nConc})`;
+  }
+  $("ver-concluidas").addEventListener("click", () => { mostrarConcluidas = !mostrarConcluidas; desenharDeleg(); });
+  async function mudarStatus(d, status) {
+    const { error } = await sb.from("md_delegadas").update({ status, concluido_em: status === "feito" ? new Date().toISOString() : null }).eq("id", d.id);
+    if (!falhou(error)) carregar();
+  }
+  $("form-deleg").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const titulo = $("deleg-titulo").value.trim(), pessoa = $("deleg-pessoa").value.trim();
+    if (!titulo || !pessoa) return;
+    const { error } = await sb.from("md_delegadas").insert({ titulo, pessoa, prazo: $("deleg-prazo").value || null });
+    if (falhou(error)) return;
+    $("deleg-titulo").value = ""; $("deleg-prazo").value = ""; $("deleg-titulo").focus();
+    carregar();
+  });
+
+  // ---------- Lembretes ----------
+  let verProximos = false;
+  function linhaLembrete(l) {
+    const t = l.data < hoje() ? ["atrasado", dataBR(l.data)] : l.data === hoje() ? ["hoje", "hoje"] : ["", diaSemana(l.data) + " " + dataBR(l.data)];
+    return el("li", { class: "item" },
+      el("input", { type: "checkbox", title: "Já resolvi", onchange: () => resolverLembrete(l) }),
+      el("span", { class: "txt" }, l.texto, tag(t)),
+      el("button", { class: "ic", title: "Apagar", text: "🗑", onclick: () => apagar("md_lembretes", l.id, "Apagar este lembrete?") }));
+  }
+  function desenharLembretes() {
+    const agora = D.lembretes.filter((l) => l.data <= hoje());
+    const depois = D.lembretes.filter((l) => l.data > hoje());
+    const ul = $("lista-lembretes"); ul.innerHTML = "";
+    agora.forEach((l) => ul.append(linhaLembrete(l)));
+    if (!agora.length) vazio(ul, "Nenhum lembrete para hoje.");
+    const up = $("lista-proximos"); up.innerHTML = "";
+    depois.forEach((l) => up.append(linhaLembrete(l)));
+    up.classList.toggle("hidden", !verProximos);
+    $("ver-proximos").classList.toggle("hidden", !depois.length);
+    $("ver-proximos").textContent = verProximos ? "Esconder próximos" : `Ver próximos lembretes (${depois.length})`;
+  }
+  $("ver-proximos").addEventListener("click", () => { verProximos = !verProximos; desenharLembretes(); });
+  async function resolverLembrete(l) {
+    const { error } = await sb.from("md_lembretes").update({ feito: true }).eq("id", l.id);
+    if (!falhou(error)) carregar();
+  }
+  $("form-lembrete").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const texto = $("lembrete-texto").value.trim(), data = $("lembrete-data").value;
+    if (!texto || !data) return;
+    const { error } = await sb.from("md_lembretes").insert({ texto, data });
+    if (falhou(error)) return;
+    $("lembrete-texto").value = ""; $("lembrete-data").value = maisDias(1);
+    carregar();
+  });
+
+  // ---------- Prazos da semana (tarefas + delegadas + lembretes) ----------
+  function desenharSemana() {
+    const limite = maisDias(7), t = hoje();
+    const itens = [];
+    D.tarefas.filter((x) => !x.feito && x.prazo && x.prazo <= limite).forEach((x) => itens.push({ data: x.prazo, txt: x.titulo, tipo: "Tarefa" }));
+    D.deleg.filter((x) => x.status !== "feito" && x.prazo && x.prazo <= limite).forEach((x) => itens.push({ data: x.prazo, txt: x.titulo, tipo: x.pessoa }));
+    D.lembretes.filter((x) => x.data > t && x.data <= limite).forEach((x) => itens.push({ data: x.data, txt: x.texto, tipo: "Lembrete" }));
+    itens.sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
+    const ul = $("lista-semana"); ul.innerHTML = "";
+    itens.forEach((i) => {
+      const tg = tagPrazo(i.data);
+      ul.append(el("li", { class: "item" },
+        el("span", { class: "quando" }, el("span", { class: "tag " + tg[0], text: tg[1] })),
+        el("span", { class: "txt" }, i.txt), el("span", { class: "tag", text: i.tipo })));
+    });
+    if (!itens.length) vazio(ul, "Nenhum prazo nos próximos 7 dias. 🎉");
+  }
+
+  // ---------- Bloco de notas (salva sozinho) ----------
+  let timerNotas = null;
+  $("notas").addEventListener("input", () => {
+    $("salvo").textContent = "digitando…";
+    clearTimeout(timerNotas);
+    timerNotas = setTimeout(salvarNotas, 800);
+  });
+  async function salvarNotas() {
+    const { error } = await sb.from("md_notas").upsert({ user_id: usuario.id, texto: $("notas").value, atualizado_em: new Date().toISOString() });
+    $("salvo").textContent = error ? "⚠️ não salvou, tente de novo" : "salvo ✓";
+  }
+  window.addEventListener("beforeunload", () => { if (timerNotas && $("salvo").textContent === "digitando…") salvarNotas(); });
+
+  // ---------- Atalhos ----------
+  function desenharAtalhos() {
+    const box = $("atalhos"); box.innerHTML = "";
+    D.atalhos.forEach((a) => {
+      const link = el("a", { class: "atalho", href: a.url, target: "_blank", rel: "noopener", text: a.nome });
+      if (editandoAtalhos) link.append(el("button", { class: "x", title: "Remover", text: "✕", onclick: (e) => { e.preventDefault(); apagar("md_atalhos", a.id, `Remover o atalho "${a.nome}"?`); } }));
+      box.append(link);
+    });
+    if (!D.atalhos.length) box.append(el("span", { class: "vazio-txt", text: "Clique em editar para adicionar os sites que você mais usa." }));
+    $("form-atalho").classList.toggle("hidden", !editandoAtalhos);
+    $("editar-atalhos").textContent = editandoAtalhos ? "pronto" : "editar";
+  }
+  $("editar-atalhos").addEventListener("click", () => { editandoAtalhos = !editandoAtalhos; desenharAtalhos(); });
+  $("form-atalho").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const nome = $("atalho-nome").value.trim();
+    let url = $("atalho-url").value.trim();
+    if (!nome || !url) return;
+    if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+    try { new URL(url); } catch { alert("Esse endereço não parece válido."); return; }
+    const { error } = await sb.from("md_atalhos").insert({ nome, url, ordem: D.atalhos.length });
+    if (falhou(error)) return;
+    $("atalho-nome").value = ""; $("atalho-url").value = "";
+    carregar();
+  });
+
+  // ---------- Apagar (vale para todos) ----------
+  async function apagar(tabela, id, pergunta) {
+    if (!confirm(pergunta)) return;
+    const { error } = await sb.from(tabela).delete().eq("id", id);
+    if (!falhou(error)) carregar();
+  }
+
+  // ---------- Entrar / sair ----------
+  function nomeCurto(email) { const n = email.split("@")[0].split(/[._-]/)[0]; return n.charAt(0).toUpperCase() + n.slice(1); }
   async function montarPainel(user) {
+    usuario = user;
     $("login").classList.add("hidden");
     $("painel").classList.remove("hidden");
-    $("saudacao").textContent = `${saudacao()}, ${user.email}. Escolha uma ferramenta.`;
-    const grid = $("ferramentas");
-    grid.innerHTML = "";
-    for (const f of await ferramentasLiberadas()) {
-      const a = document.createElement("a");
-      a.className = "card"; a.href = f.link;
-      a.innerHTML = `<div class="icone"></div><h2></h2><p></p>`;
-      a.querySelector(".icone").textContent = f.icone;
-      a.querySelector("h2").textContent = f.nome;
-      a.querySelector("p").textContent = f.descricao;
-      grid.appendChild(a);
-    }
-    const vazio = document.createElement("div");
-    vazio.className = "card vazio";
-    vazio.innerHTML = `<div class="icone">➕</div><h2>Nova ferramenta</h2><p>Em breve, as ferramentas que vamos criar aparecem aqui.</p>`;
-    grid.appendChild(vazio);
+    $("saudacao").textContent = `${saudacao()}, ${nomeCurto(user.email)}!`;
+    const d = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
+    $("data-hoje").textContent = d.charAt(0).toUpperCase() + d.slice(1);
+    $("lembrete-data").value = maisDias(1);
+    montarMenu();
+    carregar();
   }
 
   function mostrarLogin() {
@@ -126,6 +536,9 @@
   });
 
   $("sair").addEventListener("click", async () => { await sb.auth.signOut(); mostrarLogin(); });
+
+  // Ao voltar para a aba (ex.: no dia seguinte), atualiza.
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && usuario) carregar(); });
 
   sb.auth.getSession().then(({ data }) => {
     if (data.session) montarPainel(data.session.user); else mostrarLogin();
