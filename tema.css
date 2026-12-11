@@ -1,4 +1,4 @@
-/* Modo claro / escuro da Central (o modo escuro é o visual original de cada página). */
+/* Modo claro / escuro do Hub (o modo escuro é o visual original de cada página). */
 
 #botao-tema {
   position:fixed; left:1rem; bottom:1rem; z-index:30;

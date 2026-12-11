@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Apuração de Bônus · Central Operacional</title>
+<title>Apuração de Bônus · Hub</title>
 <link rel="icon" type="image/svg+xml" href="../favicon.svg">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../config.js"></script>
@@ -183,7 +183,7 @@
 <body>
 <header>
   <div>
-    <a href="../index.html">← Central</a>
+    <a href="../index.html">← Hub</a>
     <h1>Apuração de Bônus</h1>
   </div>
   <div class="acoes">
@@ -396,7 +396,7 @@ const CFG_PADRAO = {
 function mesVazio(mes) {
   return { mes, fechado:false, valores:null, arquivos:{}, ind:[], ponto:[], faltas:{}, motivos:{}, ns:{}, pessoas:{}, sup:{} };
 }
-// Tudo fica no banco da Central (Supabase): bonus_config (regras, vínculos, carteiras...) e bonus_meses (um registro por mês).
+// Tudo fica no banco do Hub (Supabase): bonus_config (regras, vínculos, carteiras...) e bonus_meses (um registro por mês).
 const Armazem = {
   async lerConfig() {
     const { data, error } = await sb.from("bonus_config").select("dados").eq("id", 1).maybeSingle();

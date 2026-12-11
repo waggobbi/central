@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mapa da sala 07 · Central Operacional</title>
+<title>Mapa da sala 07 · Hub</title>
 <link rel="icon" type="image/svg+xml" href="../favicon.svg">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../config.js"></script>
@@ -110,7 +110,7 @@
 <body>
 <header>
   <div>
-    <a href="../">← Central</a>
+    <a href="../">← Hub</a>
     <h1>Mapa da sala 07 · Call Center</h1>
   </div>
   <div class="acoes">
@@ -372,7 +372,7 @@
     lista.textContent = "Carregando…";
     const { data, error } = await sb.from("sala07_historico").select("*").order("em", { ascending:false }).limit(100);
     if (error) { lista.textContent = "Não consegui carregar o histórico."; return; }
-    if (!data.length) { lista.textContent = "Nenhuma alteração feita ainda pela central."; return; }
+    if (!data.length) { lista.textContent = "Nenhuma alteração feita ainda pelo Hub."; return; }
     lista.innerHTML = "";
     for (const h of data) {
       const d = document.createElement("div");
