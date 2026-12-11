@@ -96,6 +96,21 @@
   .hist-nav input { width:auto; padding:.35rem .5rem; font-size:.88rem; border-radius:8px; border:1px solid var(--linha); background:var(--bg); color:var(--txt); font-family:inherit; }
   .hist-nav .chip { padding:.3rem .6rem; }
   .item .hora { font-size:.75rem; color:var(--muted); min-width:2.6rem; }
+  #dlg { border:1px solid var(--linha); border-radius:14px; background:var(--card); color:var(--txt); padding:0; width:min(560px,94vw); box-shadow:0 20px 50px rgba(0,0,0,.5); }
+  #dlg::backdrop { background:rgba(2,6,23,.6); }
+  .dlg-corpo { padding:1.1rem 1.2rem; display:flex; flex-direction:column; }
+  .dlg-corpo h3 { margin:0 0 .3rem; font-size:1.1rem; }
+  .dlg-corpo input, .dlg-corpo textarea { width:100%; padding:.55rem .65rem; border-radius:8px; border:1px solid var(--linha); background:var(--bg); color:var(--txt); font:inherit; font-size:.92rem; }
+  .dlg-corpo textarea { resize:vertical; line-height:1.45; min-height:160px; }
+  .dlg-linha { display:flex; gap:.6rem; flex-wrap:wrap; } .dlg-linha > div { flex:1; min-width:150px; }
+  .dlg-botoes { display:flex; justify-content:flex-end; gap:.5rem; margin-top:1rem; }
+  .dlg-salvar { padding:.5rem 1.1rem; background:var(--acc); color:#0f172a; font-weight:600; }
+  .item .txt.abre { cursor:pointer; } .item .txt.abre:hover { color:var(--acc); }
+  .item.feito .txt.abre:hover { color:var(--muted); }
+  html[data-tema="claro"] #dlg { box-shadow:0 20px 50px rgba(15,23,42,.25); }
+  html[data-tema="claro"] #dlg::backdrop { background:rgba(15,23,42,.4); }
+  html[data-tema="claro"] .dlg-salvar { color:#fff; }
+  html[data-tema="claro"] .dlg-corpo input, html[data-tema="claro"] .dlg-corpo textarea { background:#fff; }
   .aviso-sql { background:#7f1d1d; color:#fff; padding:.8rem 1rem; border-radius:10px; margin-bottom:1rem; font-size:.9rem; }
   html[data-tema="claro"] .bloco, html[data-tema="claro"] .menu { box-shadow:0 1px 3px rgba(15,23,42,.08); border-color:#e2e8f0; }
   html[data-tema="claro"] .menu { box-shadow:0 12px 30px rgba(15,23,42,.18); }
@@ -229,6 +244,24 @@
       </div>
     </div>
   </main>
+
+  <dialog id="dlg">
+    <form method="dialog" id="form-dlg" class="dlg-corpo">
+      <h3 id="dlg-tit">Detalhes da tarefa</h3>
+      <label for="dlg-titulo">Tarefa</label>
+      <input id="dlg-titulo" maxlength="300" required>
+      <div class="dlg-linha">
+        <div id="dlg-pessoa-box"><label for="dlg-pessoa">Para quem</label><input id="dlg-pessoa" list="pessoas" maxlength="80"></div>
+        <div><label for="dlg-prazo">Prazo</label><input id="dlg-prazo" type="date"></div>
+      </div>
+      <label for="dlg-detalhes">Detalhes · como executar, anotações</label>
+      <textarea id="dlg-detalhes" rows="9" placeholder="Explique o passo a passo, cole links, anote combinados…"></textarea>
+      <div class="dlg-botoes">
+        <button type="button" class="sair" id="dlg-cancelar">Cancelar</button>
+        <button type="submit" class="dlg-salvar">Salvar</button>
+      </div>
+    </form>
+  </dialog>
 </section>
 
 <script>
@@ -336,7 +369,7 @@
     const desde = !t.feito && criado < hoje() && !t.prazo ? ["", "desde " + dataBR(criado)] : null;
     return el("li", { class: "item" + (t.feito ? " feito" : "") },
       el("input", { type: "checkbox", ...(t.feito ? { checked: "" } : {}), title: "Marcar como feita", onchange: () => marcarTarefa(t) }),
-      el("span", { class: "txt" }, t.titulo, t.feito ? null : tag(tagPrazo(t.prazo)), tag(desde)),
+      el("span", { class: "txt abre", title: "Clique para ver ou escrever detalhes", onclick: () => abrirDetalhes("tarefa", t) }, t.titulo, t.detalhes ? el("span", { class: "tag", text: "📄 detalhes" }) : null, t.feito ? null : tag(tagPrazo(t.prazo)), tag(desde)),
       t.feito ? null : el("button", { class: "ic estrela" + (t.prioridade ? " on" : ""), title: t.prioridade ? "Tirar das prioridades" : "Colocar nas prioridades", text: t.prioridade ? "★" : "☆", onclick: () => alternarPrio(t) }),
       el("button", { class: "ic", title: "Apagar", text: "🗑", onclick: () => apagar("md_tarefas", t.id, "Apagar esta tarefa?") }));
   }
@@ -398,7 +431,7 @@
       for (const [v, txt] of Object.entries(STATUS)) sel.append(el("option", { value: v, text: txt, ...(d.status === v ? { selected: "" } : {}) }));
       const t = d.status === "feito" ? ["ok", "feito"] : tagPrazo(d.prazo);
       ul.append(el("li", { class: "item" + (d.status === "feito" ? " feito" : "") },
-        el("span", { class: "txt" }, el("span", { class: "quem", text: d.pessoa + " · " }), d.titulo, tag(t)),
+        el("span", { class: "txt abre", title: "Clique para ver ou escrever detalhes", onclick: () => abrirDetalhes("deleg", d) }, el("span", { class: "quem", text: d.pessoa + " · " }), d.titulo, d.obs ? el("span", { class: "tag", text: "📄 detalhes" }) : null, tag(t)),
         sel,
         el("button", { class: "ic", title: "Apagar", text: "🗑", onclick: () => apagar("md_delegadas", d.id, "Apagar esta tarefa delegada?") })));
     });
@@ -547,6 +580,40 @@
   $("hist-ant").addEventListener("click", () => mudarDiaHist(-1));
   $("hist-prox").addEventListener("click", () => mudarDiaHist(1));
   $("hist-dia").addEventListener("change", carregarHistorico);
+
+  // ---------- Janela de detalhes (tarefas e delegadas) ----------
+  let emEdicao = null;
+  function abrirDetalhes(tipo, item) {
+    emEdicao = { tipo, item };
+    const deleg = tipo === "deleg";
+    $("dlg-tit").textContent = deleg ? "Detalhes da tarefa delegada" : "Detalhes da tarefa";
+    $("dlg-titulo").value = item.titulo;
+    $("dlg-pessoa-box").classList.toggle("hidden", !deleg);
+    $("dlg-pessoa").value = deleg ? item.pessoa : "";
+    $("dlg-pessoa").required = deleg;
+    $("dlg-prazo").value = item.prazo || "";
+    $("dlg-detalhes").value = (deleg ? item.obs : item.detalhes) || "";
+    $("dlg").showModal();
+    $("dlg-detalhes").focus();
+  }
+  $("dlg-cancelar").addEventListener("click", () => $("dlg").close());
+  $("form-dlg").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!emEdicao) return;
+    const titulo = $("dlg-titulo").value.trim(); if (!titulo) return;
+    const deleg = emEdicao.tipo === "deleg";
+    const dados = { titulo, prazo: $("dlg-prazo").value || null };
+    if (deleg) { dados.pessoa = $("dlg-pessoa").value.trim() || emEdicao.item.pessoa; dados.obs = $("dlg-detalhes").value; }
+    else dados.detalhes = $("dlg-detalhes").value;
+    const { error } = await sb.from(deleg ? "md_delegadas" : "md_tarefas").update(dados).eq("id", emEdicao.item.id);
+    if (error) {
+      console.error(error);
+      alert(!deleg && /detalhes/.test(error.message || "") ? "Falta rodar o script 06_meu_dia_detalhes.sql no Supabase." : "Não consegui salvar. Confira a internet e tente de novo.");
+      return;
+    }
+    $("dlg").close(); emEdicao = null;
+    carregar();
+  });
 
   // ---------- Apagar (vale para todos) ----------
   async function apagar(tabela, id, pergunta) {
