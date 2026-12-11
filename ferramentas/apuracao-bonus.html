@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apuração de Bônus · Central Operacional</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --card2:#273449; --linha:#334155; --txt:#e2e8f0; --muted:#94a3b8; --acc:#38bdf8;
+          --rosa:#f472b6; --rosa-bg:#3b1530; --ambar:#fbbf24; --ambar-bg:#3a2a0b; --verde:#4ade80; --verde-bg:#0f2e1c; --roxo:#a5b4fc; --roxo-bg:#1e1b4b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--txt); }
+  .hidden { display:none !important; }
+  header { display:flex; gap:1rem; justify-content:space-between; align-items:center; padding:1rem 1.5rem; border-bottom:1px solid #1e293b; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:1.2rem; }
+  header a { color:var(--muted); text-decoration:none; font-size:.9rem; }
+  header a:hover { color:var(--acc); }
+  .acoes { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
+  button { cursor:pointer; border:0; border-radius:8px; font-size:.9rem; font-family:inherit; color:inherit; background:none; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .btn { background:transparent; color:var(--txt); border:1px solid var(--linha); padding:.45rem .9rem; }
+  .btn:hover:not(:disabled) { border-color:var(--acc); }
+  .btn.forte { background:var(--acc); color:#0f172a; border-color:var(--acc); font-weight:600; }
+  input[type=search], input[type=text], input[type=number], input[type=month], select {
+    padding:.5rem .65rem; border-radius:8px; border:1px solid var(--linha); background:#0f172a; color:var(--txt); font-size:.92rem; font-family:inherit; }
+  input[type=number] { width:5.2rem; }
+  input.curto { width:5.2rem; text-align:center; }
+  main { padding:1rem 1.5rem 3rem; max-width:1250px; margin:0 auto; }
+  .previa { background:var(--ambar-bg); color:var(--ambar); padding:.6rem 1rem; border-radius:10px; margin-bottom:1rem; font-size:.88rem; }
+
+  /* Passos */
+  .passos { display:flex; gap:.4rem; margin-bottom:1.25rem; overflow-x:auto; padding-bottom:.2rem; }
+  .passo { flex:1; min-width:150px; text-align:left; padding:.65rem .8rem; border-radius:12px; background:var(--card); border:2px solid transparent; }
+  .passo .num { display:inline-flex; width:1.5rem; height:1.5rem; border-radius:50%; align-items:center; justify-content:center; font-size:.78rem; font-weight:700; background:var(--card2); color:var(--muted); margin-right:.4rem; }
+  .passo b { font-size:.92rem; }
+  .passo small { display:block; color:var(--muted); font-size:.75rem; margin-top:.25rem; padding-left:1.9rem; }
+  .passo.ativo { border-color:var(--acc); }
+  .passo.ativo .num { background:var(--acc); color:#0f172a; }
+  .passo.ok .num { background:#16a34a; color:#fff; }
+  .passo.tem-pend small { color:var(--rosa); font-weight:600; }
+
+  .bloco { background:var(--card); border-radius:14px; padding:1rem 1.1rem; margin-bottom:1rem; }
+  .bloco h2 { margin:0 0 .3rem; font-size:1.05rem; display:flex; justify-content:space-between; align-items:center; gap:.5rem; flex-wrap:wrap; }
+  .bloco > p.dica { margin:0 0 .9rem; color:var(--muted); font-size:.85rem; }
+  .navegar { display:flex; justify-content:space-between; margin-top:1rem; }
+
+  /* Relatórios */
+  .uploads { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:.8rem; }
+  .up { border:2px dashed var(--linha); border-radius:12px; padding:1rem; display:flex; flex-direction:column; gap:.4rem; cursor:pointer; position:relative; }
+  .up:hover { border-color:var(--acc); }
+  .up.ok { border-style:solid; border-color:#16a34a; }
+  .up b { font-size:.95rem; } .up span { color:var(--muted); font-size:.8rem; }
+  .up .st { font-size:.82rem; font-weight:600; color:var(--muted); }
+  .up.ok .st { color:var(--verde); }
+  .up input { position:absolute; inset:0; opacity:0; cursor:pointer; }
+
+  /* Tabelas */
+  .tabela { overflow-x:auto; border-radius:10px; border:1px solid var(--linha); }
+  table { width:100%; border-collapse:collapse; font-size:.86rem; }
+  th, td { padding:.45rem .6rem; text-align:center; border-bottom:1px solid var(--linha); white-space:nowrap; }
+  th { font-size:.68rem; text-transform:uppercase; color:var(--muted); background:var(--card2); letter-spacing:.03em; }
+  th.e, td.e { text-align:left; } td.d, th.d { text-align:right; }
+  tr:last-child td { border-bottom:0; }
+  tfoot td { font-weight:700; background:var(--card2); }
+  tbody tr.clicavel { cursor:pointer; } tbody tr.clicavel:hover { background:var(--card2); }
+  .nome { font-weight:600; } .sub { color:var(--muted); font-size:.74rem; display:block; font-weight:400; }
+  .zero { color:#64748b; }
+  .dinheiro { font-variant-numeric:tabular-nums; }
+  .total { font-weight:800; color:var(--verde); }
+
+  .selo { display:inline-block; padding:.12rem .55rem; border-radius:999px; font-size:.72rem; font-weight:700; white-space:nowrap; }
+  .s-rosa { background:var(--rosa-bg); color:var(--rosa); } .s-ambar { background:var(--ambar-bg); color:var(--ambar); }
+  .s-verde { background:var(--verde-bg); color:var(--verde); } .s-roxo { background:var(--roxo-bg); color:var(--roxo); }
+  .s-cinza { background:var(--card2); color:var(--muted); } .s-azul { background:#0c4a6e; color:var(--acc); }
+
+  .filtros { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; margin-bottom:.8rem; }
+  .filtros input[type=search] { flex:1; min-width:200px; max-width:360px; }
+  .seg { display:inline-flex; border:1px solid var(--linha); border-radius:8px; overflow:hidden; }
+  .seg button { padding:.3rem .6rem; font-size:.78rem; font-weight:600; color:var(--muted); border-radius:0; }
+  .seg button.on { background:var(--acc); color:#0f172a; }
+  .seg button.on.dig { background:var(--roxo); }
+
+  /* Pendências */
+  .pend { display:flex; gap:.75rem; align-items:center; justify-content:space-between; padding:.6rem .75rem; border-radius:10px; background:var(--card2); margin-bottom:.45rem; flex-wrap:wrap; }
+  .pend .q { min-width:220px; flex:1; } .pend .q b { font-size:.9rem; }
+  .pend select { max-width:340px; }
+  .tudo-ok { padding:1rem; text-align:center; border-radius:10px; background:var(--verde-bg); color:var(--verde); font-size:.9rem; }
+  .dias { display:inline-flex; gap:2px; vertical-align:middle; }
+  .dias i { width:9px; height:16px; border-radius:2px; background:var(--card); display:inline-block; }
+  .dias i.X { background:#16a34a; } .dias i.F { background:#dc2626; } .dias i.L { background:#475569; } .dias i.A { background:#a16207; }
+  .legenda { display:flex; gap:1rem; font-size:.75rem; color:var(--muted); margin:.2rem 0 .7rem; flex-wrap:wrap; }
+  .legenda i { width:9px; height:12px; border-radius:2px; display:inline-block; margin-right:.3rem; vertical-align:middle; }
+
+  /* Metas */
+  .chips { display:flex; gap:.3rem; flex-wrap:wrap; align-items:center; justify-content:flex-start; }
+  .chip { background:var(--card2); border-radius:999px; padding:.15rem .3rem .15rem .6rem; font-size:.76rem; display:inline-flex; gap:.3rem; align-items:center; }
+  .chip button { color:var(--muted); padding:0 .25rem; } .chip button:hover { color:#f87171; }
+  .add-sel { font-size:.78rem; padding:.2rem .3rem; max-width:150px; }
+  .cart { border:1px solid var(--linha); border-radius:12px; padding:.75rem .85rem; margin-bottom:.7rem; }
+  .cart-topo { display:flex; justify-content:space-between; align-items:center; gap:.5rem; margin-bottom:.5rem; }
+  .cart-topo b { font-size:.95rem; }
+  .ind { display:grid; grid-template-columns:minmax(110px,200px) 160px 100px 100px auto; justify-content:start; gap:.4rem; align-items:center; margin-bottom:.35rem; }
+  .ind input, .ind select { width:100%; }
+  .ind.cab { font-size:.68rem; text-transform:uppercase; color:var(--muted); font-weight:600; }
+  .x { color:var(--muted); padding:.2rem .45rem; } .x:hover { color:#f87171; }
+  .link { color:var(--acc); font-size:.84rem; font-weight:600; padding:.25rem 0; }
+
+  /* Resultado */
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:.75rem; margin-bottom:1rem; }
+  .kpi { background:var(--card); border-radius:12px; padding:.8rem 1rem; border-left:4px solid var(--linha); }
+  .kpi span { color:var(--muted); font-size:.72rem; text-transform:uppercase; letter-spacing:.05em; font-weight:600; }
+  .kpi b { display:block; font-size:1.55rem; margin:.15rem 0; font-variant-numeric:tabular-nums; }
+  .kpi small { color:var(--muted); font-size:.76rem; }
+  .kpi.v { border-left-color:var(--acc); } .kpi.d { border-left-color:var(--roxo); } .kpi.s { border-left-color:var(--ambar); } .kpi.t { border-left-color:#16a34a; }
+
+  /* Diálogos */
+  dialog { border:0; border-radius:14px; background:var(--card); color:var(--txt); padding:1.25rem; width:min(94vw,520px); }
+  dialog.largo { width:min(96vw,760px); }
+  dialog::backdrop { background:rgba(0,0,0,.6); }
+  dialog h2 { margin:0 0 .2rem; font-size:1.1rem; }
+  dialog .sub { margin-bottom:.8rem; }
+  dialog label.r { display:block; font-size:.74rem; color:var(--muted); margin:.7rem 0 .3rem; text-transform:uppercase; letter-spacing:.04em; font-weight:600; }
+  .conta { width:100%; font-size:.88rem; border-collapse:collapse; }
+  .conta td { padding:.4rem .2rem; border-bottom:1px solid var(--linha); white-space:normal; text-align:left; }
+  .conta td:last-child { text-align:right; white-space:nowrap; font-weight:600; }
+  .conta tr.menos td:last-child { color:var(--rosa); }
+  .conta tr.fim td { font-weight:800; font-size:1rem; border-bottom:0; }
+  .rodape-dlg { display:flex; gap:.5rem; justify-content:flex-end; align-items:center; margin-top:1.1rem; flex-wrap:wrap; }
+  .rodape-dlg .esq { margin-right:auto; }
+  .grade-cfg { display:grid; grid-template-columns:1fr auto; gap:.45rem .8rem; align-items:center; font-size:.88rem; }
+  .grade-cfg h4 { grid-column:1/-1; margin:.7rem 0 0; font-size:.74rem; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; }
+
+  #toast { position:fixed; right:1rem; bottom:1rem; background:var(--card); border-left:4px solid var(--acc); padding:.7rem 1rem; border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,.4); z-index:40; font-size:.9rem; max-width:360px; }
+  #carregando { position:fixed; inset:0; background:rgba(15,23,42,.6); display:flex; align-items:center; justify-content:center; z-index:50; font-weight:600; }
+  .fechado-aviso { background:var(--verde-bg); color:var(--verde); padding:.6rem 1rem; border-radius:10px; margin-bottom:1rem; font-size:.88rem; display:flex; justify-content:space-between; align-items:center; gap:.5rem; }
+</style>
+<link rel="stylesheet" href="../tema.css">
+<style>
+  html[data-tema="claro"] .passo, html[data-tema="claro"] .bloco { box-shadow:0 1px 3px rgba(15,23,42,.08); border-color:#e2e8f0; }
+  html[data-tema="claro"] .passo { border:2px solid #e2e8f0; }
+  html[data-tema="claro"] .passo.ativo { border-color:var(--acc); }
+  html[data-tema="claro"] .passo.ativo .num, html[data-tema="claro"] .seg button.on { color:#fff; }
+  html[data-tema="claro"] .bloco { border:1px solid #e2e8f0; }
+  html[data-tema="claro"] input[type=month] { background:#fff; border-color:var(--linha); color:var(--txt); }
+  html[data-tema="claro"] .s-azul { background:#e0f2fe; }
+  html[data-tema="claro"] .dias i { background:#e2e8f0; }
+  html[data-tema="claro"] .dias i.X { background:#16a34a; } html[data-tema="claro"] .dias i.F { background:#dc2626; }
+  html[data-tema="claro"] .dias i.L { background:#94a3b8; } html[data-tema="claro"] .dias i.A { background:#f59e0b; }
+  html[data-tema="claro"] #carregando { background:rgba(241,245,249,.7); }
+  html[data-tema="claro"] #toast { background:#fff; }
+</style>
+<script src="../tema.js"></script>
+</head>
+<body>
+<header>
+  <div>
+    <a href="../index.html">← Central</a>
+    <h1>Apuração de Bônus</h1>
+  </div>
+  <div class="acoes">
+    <label for="mes" style="color:var(--muted); font-size:.85rem;">Mês</label>
+    <input type="month" id="mes">
+    <button class="btn" id="btn-config" title="Valores e regras">⚙ Regras</button>
+  </div>
+</header>
+
+<main>
+  <div class="previa" id="aviso-previa">Prévia: os dados ficam só neste navegador. Na versão da Central eles vão para o banco.</div>
+  <div class="fechado-aviso hidden" id="aviso-fechado"><span>Este mês está fechado. Nada pode ser alterado.</span><button class="btn" id="btn-reabrir">Reabrir mês</button></div>
+
+  <nav class="passos" id="passos"></nav>
+
+  <!-- 1. Relatórios -->
+  <section data-passo="1">
+    <div class="bloco">
+      <h2>Importe os relatórios do mês</h2>
+      <p class="dica">Arraste o arquivo para cima do quadro ou clique para escolher. Pode trocar um relatório depois: o que você já lançou à mão continua.</p>
+      <div class="uploads">
+        <label class="up" id="up-360"><b>Relatório Operacional 360</b><span>Traz a % de pesquisa de cada atendente</span><span class="st">Ainda não importado</span><input type="file" accept=".xlsx,.xls,.csv" data-tipo="360"></label>
+        <label class="up" id="up-jornada"><b>Pontomais · Jornada</b><span>Traz quem é de cada operação e os dias trabalhados</span><span class="st">Ainda não importado</span><input type="file" accept=".xlsx,.xls,.csv" data-tipo="jornada"></label>
+        <label class="up" id="up-faltas"><b>Pontomais · Faltas</b><span>Traz as faltas de cada pessoa</span><span class="st">Ainda não importado</span><input type="file" accept=".xlsx,.xls,.csv" data-tipo="faltas"></label>
+      </div>
+    </div>
+    <div class="navegar"><span></span><button class="btn forte" data-ir="2">Próximo: conferir pendências →</button></div>
+  </section>
+
+  <!-- 2. Pendências -->
+  <section data-passo="2" class="hidden">
+    <div class="bloco">
+      <h2>Nomes do 360 que não bateram com o ponto <span class="selo s-cinza" id="q-nomes"></span></h2>
+      <p class="dica">Escolha quem é a pessoa no ponto. O vínculo fica salvo e nos próximos meses ele já reconhece sozinho.</p>
+      <div id="lista-nomes"></div>
+    </div>
+    <div class="bloco">
+      <h2>Atendentes sem pesquisa no 360 <span class="selo s-cinza" id="q-sem360"></span></h2>
+      <p class="dica">Normalmente são do canal digital ou ficaram sem login no 360. Marque o canal de cada um. Quem ficar como voz sem pesquisa não ganha o pilar da pesquisa.</p>
+      <div id="lista-sem360"></div>
+    </div>
+    <div class="bloco">
+      <h2><span>Menos de <span class="v-diasmin">15</span> dias no mês</span> <span class="selo s-cinza" id="q-dias"></span></h2>
+      <p class="dica">Contei os dias pelo espelho de ponto. Folga conta. Falta não conta. <b><span class="v-diasaus">5</span> ou mais dias seguidos em branco</b> (sem falta) entendo como férias ou afastamento e não contam. Se eu errei, troque para "Recebe".</p>
+      <div class="legenda"><span><i style="background:#16a34a"></i>Trabalhou</span><span><i style="background:#94a3b8"></i>Folga / feriado</span><span><i style="background:#a16207"></i>Férias / afastamento</span><span><i style="background:#dc2626"></i>Falta</span><span><i style="background:var(--card2)"></i>Fora do período</span></div>
+      <div id="lista-dias"></div>
+    </div>
+    <div class="navegar"><button class="btn" data-ir="1">← Voltar</button><button class="btn forte" data-ir="3">Próximo: metas →</button></div>
+  </section>
+
+  <!-- 3. Metas -->
+  <section data-passo="3" class="hidden">
+    <div class="bloco">
+      <h2>Operações de voz</h2>
+      <p class="dica">Informe a meta e o NS atingido. Entre a meta e <span class="v-regua">10</span> pontos abaixo dela o bônus de NS é proporcional. Os supervisores ficam salvos para os próximos meses.</p>
+      <div class="tabela"><table>
+        <thead><tr><th class="e">Operação</th><th>Atend.</th><th>Meta NS %</th><th>NS atingido %</th><th>Paga do NS</th><th class="e">Supervisor(es)</th></tr></thead>
+        <tbody id="tb-ops"></tbody>
+      </table></div>
+    </div>
+    <div class="bloco">
+      <h2>Carteiras digitais <button class="btn" id="btn-nova-cart">+ Carteira</button></h2>
+      <p class="dica">Cada carteira tem os indicadores que valem bônus. Isso é o padrão: na hora de lançar cada atendente você ainda pode trocar indicador, meta e valor. Quem atende mais de uma carteira recebe a média.</p>
+      <div id="lista-cart"></div>
+    </div>
+    <div class="navegar"><button class="btn" data-ir="2">← Voltar</button><button class="btn forte" data-ir="4">Próximo: lançamentos →</button></div>
+  </section>
+
+  <!-- 4. Lançamentos -->
+  <section data-passo="4" class="hidden">
+    <div class="bloco">
+      <h2>Atendentes</h2>
+      <p class="dica">As faltas vieram do Pontomais (dá para corrigir). Advertências, erros e suspensão são à mão. Para quem é digital, clique em <b>Indicadores</b>.</p>
+      <div class="filtros"><input type="search" id="busca-l" placeholder="Buscar atendente..."><select id="op-l"></select></div>
+      <div class="tabela"><table>
+        <thead><tr><th class="e">Atendente</th><th>Canal</th><th>Faltas</th><th>Advert.</th><th>Erros</th><th>Suspensão</th><th>Digital</th></tr></thead>
+        <tbody id="tb-lanc"></tbody>
+      </table></div>
+    </div>
+    <div class="bloco">
+      <h2>Supervisores</h2>
+      <p class="dica">O head count já vem preenchido com quantos atendentes a operação tem no ponto. Informe desligamentos e erros do mês.</p>
+      <div class="tabela"><table>
+        <thead><tr><th class="e">Supervisor</th><th class="e">Operação</th><th>Head count</th><th>Desligamentos</th><th>Erros</th></tr></thead>
+        <tbody id="tb-sup"></tbody>
+      </table></div>
+    </div>
+    <div class="navegar"><button class="btn" data-ir="3">← Voltar</button><button class="btn forte" data-ir="5">Próximo: resultado →</button></div>
+  </section>
+
+  <!-- 5. Resultado -->
+  <section data-passo="5" class="hidden">
+    <div class="kpis" id="kpis"></div>
+    <div class="bloco">
+      <h2>Atendentes <span class="acoes"><button class="btn" id="btn-cards">Cards (.zip)</button><button class="btn" id="btn-excel">Exportar Excel</button></span></h2>
+      <p class="dica">Clique numa linha para ver a conta completa e o card.</p>
+      <div class="filtros">
+        <input type="search" id="busca-r" placeholder="Buscar atendente...">
+        <select id="op-r"></select>
+        <span class="seg" id="filtro-r"><button data-f="todos" class="on">Todos</button><button data-f="recebe">Recebem</button><button data-f="zero">Zerados</button></span>
+      </div>
+      <div class="tabela"><table>
+        <thead><tr><th class="e">Atendente</th><th>Canal</th><th class="d">Pilar 1</th><th class="d">Pilar 2</th><th class="d">Descontos</th><th class="d">Total</th></tr></thead>
+        <tbody id="tb-res"></tbody>
+        <tfoot id="tf-res"></tfoot>
+      </table></div>
+    </div>
+    <div class="bloco">
+      <h2>Supervisores</h2>
+      <div class="tabela"><table>
+        <thead><tr><th class="e">Supervisor</th><th class="e">Operações</th><th class="d">Bruto NS</th><th class="d">Turnover</th><th class="d">Erros</th><th class="d">Total</th></tr></thead>
+        <tbody id="tb-res-sup"></tbody>
+      </table></div>
+    </div>
+    <div class="navegar"><button class="btn" data-ir="4">← Voltar</button><button class="btn forte" id="btn-fechar">Fechar o mês</button></div>
+  </section>
+</main>
+
+<!-- Detalhe de uma pessoa -->
+<dialog id="dlg-conta">
+  <h2 id="c-nome"></h2><span class="sub" id="c-sub"></span>
+  <table class="conta" id="c-tabela"></table>
+  <div class="rodape-dlg"><button class="btn esq" id="c-social">✎ Nome social</button><button class="btn" id="c-card">Baixar card</button><button class="btn forte" data-fecha>Fechar</button></div>
+</dialog>
+
+<!-- Indicadores digitais de um atendente -->
+<dialog id="dlg-dig" class="largo">
+  <h2 id="d-nome"></h2><span class="sub">Marque as carteiras que a pessoa atendeu no mês e preencha o apurado. Indicador, meta e valor vêm da carteira e podem ser trocados só para esta pessoa.</span>
+  <div id="d-corpo"></div>
+  <div class="rodape-dlg"><button class="btn forte" data-fecha>Pronto</button></div>
+</dialog>
+
+<!-- Nome social -->
+<dialog id="dlg-social">
+  <h2>Nome social</h2>
+  <span class="sub" id="s-civil"></span>
+  <label class="r" for="s-nome">Como a pessoa deve aparecer</label>
+  <input type="text" id="s-nome" style="width:100%">
+  <div class="rodape-dlg"><button class="btn esq" id="s-remover">Remover</button><button class="btn" data-fecha>Cancelar</button><button class="btn forte" id="s-salvar">Salvar</button></div>
+</dialog>
+
+<!-- Regras -->
+<dialog id="dlg-config">
+  <h2>Valores e regras</h2>
+  <span class="sub">Valem a partir do mês aberto. Meses fechados guardam a regra da época.</span>
+  <div class="grade-cfg" id="cfg-campos"></div>
+  <div class="rodape-dlg"><button class="btn" data-fecha>Cancelar</button><button class="btn forte" id="cfg-salvar">Salvar</button></div>
+</dialog>
+
+<div id="toast" class="hidden"></div>
+<div id="carregando" class="hidden">Lendo o relatório...</div>
+
+<script>
+"use strict";
+// =====================================================================
+// Utilidades
+// =====================================================================
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const norm = s => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
+const brl = v => (Number(v) || 0).toLocaleString("pt-BR", { style:"currency", currency:"BRL" });
+const r2 = v => Math.round((Number(v) || 0) * 100) / 100;
+const num = v => { const n = parseFloat(String(v ?? "").replace("%", "").replace("R$", "").replace(/\s/g, "").replace(",", ".")); return isNaN(n) ? 0 : n; };
+const clone = o => JSON.parse(JSON.stringify(o));
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.remove("hidden"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add("hidden"), 3500); }
+function segundos(v) {
+  const s = String(v ?? "").trim(); if (!s) return NaN;
+  if (!s.includes(":")) return num(s) * 60;
+  const p = s.split(":").map(x => parseFloat(x.replace(",", ".")));
+  if (p.some(isNaN)) return NaN;
+  return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p[0] * 60 + p[1];
+}
+function valorIndicador(v, formato) { return formato === "tempo" ? segundos(v) : (String(v ?? "").trim() === "" ? NaN : num(v)); }
+
+// Operação a partir da equipe do Pontomais: tira "DD - " / "XC - " e junta Nordeste + Jaboticabal.
+const NORDESTE_JABO = "UNIMED NORDESTE PAULISTA + JABOTICABAL";
+function operacaoDaEquipe(eq) {
+  const c = norm(eq).replace(/^(DD|XC)\s*[-–—]?\s*/, "").trim();
+  if (!c) return "SEM OPERAÇÃO";
+  if (c === "UNIMED NORDESTE PAULISTA" || c === "UNIMED JABOTICABAL") return NORDESTE_JABO;
+  return c;
+}
+const ehSupervisao = eq => /SUPERVIS|ADMINISTRA/.test(norm(eq));
+
+// =====================================================================
+// Armazenamento (prévia: localStorage; na Central: Supabase)
+// =====================================================================
+const CHAVE_CFG = "bonus-config-v1", CHAVE_MES = m => "bonus-mes-" + m;
+const CFG_PADRAO = {
+  valores: { pesqMeta:50, pesqValor:100, nsValor:100, regua:10, desconto:50, supValor:500, supErroValor:50, supErroTeto:250, diasMin:15, diasAusencia:5 },
+  vinculos: {},        // nome no 360 (normalizado) -> nome no ponto (normalizado)
+  ignorar360: [],      // nomes do 360 que não são atendentes (ex.: logins de supervisão)
+  sociais: {},         // nome civil normalizado -> nome social
+  canais: {},          // nome no ponto normalizado -> "DIGITAL" (lembra para o próximo mês)
+  metas: {},           // operação -> meta NS
+  supervisoresOp: {},  // operação -> [nomes normalizados dos supervisores]
+  carteiras: {
+    "UNIMED ARARAQUARA":        { indicadores:[{ nome:"TMA", regra:"menor", formato:"tempo", meta:"05:00", valor:100 }, { nome:"TME", regra:"menor", formato:"tempo", meta:"02:00", valor:100 }] },
+    "UNIMED LIMEIRA":           { indicadores:[{ nome:"TMA", regra:"menor", formato:"tempo", meta:"07:00", valor:100 }, { nome:"TME", regra:"menor", formato:"tempo", meta:"03:00", valor:100 }] },
+    "UNIMED CORDEIROPOLIS":     { indicadores:[{ nome:"TMA", regra:"menor", formato:"tempo", meta:"07:00", valor:100 }, { nome:"TME", regra:"menor", formato:"tempo", meta:"03:00", valor:100 }] },
+    "UNIMED SALTO/ITU":         { indicadores:[{ nome:"TMA", regra:"menor", formato:"tempo", meta:"08:00", valor:100 }, { nome:"TME", regra:"menor", formato:"tempo", meta:"02:00", valor:100 }] },
+    "UNIMED NORDESTE PAULISTA": { indicadores:[{ nome:"TMA", regra:"menor", formato:"tempo", meta:"10:00", valor:100 }, { nome:"Tickets", regra:"maior", formato:"numero", meta:"400", valor:100 }] }
+  }
+};
+function mesVazio(mes) {
+  return { mes, fechado:false, valores:null, arquivos:{}, ind:[], ponto:[], faltas:{}, ns:{}, pessoas:{}, sup:{} };
+}
+const Armazem = {
+  lerConfig() { try { const c = JSON.parse(localStorage.getItem(CHAVE_CFG)); if (c) return Object.assign(clone(CFG_PADRAO), c, { valores:Object.assign(clone(CFG_PADRAO.valores), c.valores || {}) }); } catch (e) {} return clone(CFG_PADRAO); },
+  gravarConfig(c) { localStorage.setItem(CHAVE_CFG, JSON.stringify(c)); },
+  lerMes(m) { try { const d = JSON.parse(localStorage.getItem(CHAVE_MES(m))); if (d) return Object.assign(mesVazio(m), d); } catch (e) {} return mesVazio(m); },
+  gravarMes(d) { try { localStorage.setItem(CHAVE_MES(d.mes), JSON.stringify(d)); } catch (e) { toast("Não consegui salvar neste navegador: " + e.message); } }
+};
+
+let cfg = Armazem.lerConfig();
+let M = null;           // dados do mês aberto
+let passo = 1;
+let filtroR = "todos";
+const salvarTudo = () => { Armazem.gravarConfig(cfg); Armazem.gravarMes(M); };
+const V = () => M.valores || cfg.valores;   // mês fechado usa a regra guardada
+
+// =====================================================================
+// Leitura dos relatórios
+// =====================================================================
+async function lerPlanilha(arquivo, preferida) {
+  const buf = new Uint8Array(await arquivo.arrayBuffer());
+  const nomes = XLSX.read(buf, { type:"array", bookSheets:true }).SheetNames;
+  const aba = nomes.find(n => norm(n) === norm(preferida)) || nomes[0];
+  const wb = XLSX.read(buf, { type:"array", sheets:[aba], cellDates:false });
+  return XLSX.utils.sheet_to_json(wb.Sheets[aba], { header:1, defval:"", raw:false });
+}
+
+function ler360(linhas) {
+  const ci = linhas.findIndex(r => r.some(c => norm(c) === "ATENDENTE"));
+  if (ci < 0) throw new Error("Não achei a coluna \"Atendente\". É o Relatório Operacional 360?");
+  const cab = linhas[ci].map(norm);
+  const cNome = cab.indexOf("ATENDENTE"), cPesq = cab.findIndex(h => h.includes("PESQUISA"));
+  if (cPesq < 0) throw new Error("Não achei a coluna de Pesquisa % no 360.");
+  const out = [];
+  for (const r of linhas.slice(ci + 1)) {
+    const n = norm(r[cNome]);
+    if (!n || n === "TOTAL" || n === "RESUMO") continue;
+    let p = String(r[cPesq]).trim(), v = num(p);
+    if (!p.includes("%") && v > 0 && v <= 1) v = v * 100;
+    out.push({ nome:String(r[cNome]).replace(/\s+/g, " ").trim(), n, pesq:r2(v) });
+  }
+  return out;
+}
+
+function lerJornada(linhas) {
+  const ci = linhas.findIndex(r => norm(r[0]) === "DATA" && r.map(norm).includes("EQUIPE"));
+  if (ci < 0) throw new Error("Não achei as colunas Data / Nome / Equipe. É o relatório de Jornada do Pontomais?");
+  const cab = linhas[ci].map(norm);
+  const cNome = cab.indexOf("NOME"), cEq = cab.indexOf("EQUIPE"), cSaldo = cab.indexOf("SALDO");
+  const batidas = []; for (let i = cEq + 1; i < (cSaldo > 0 ? cSaldo : cab.length); i++) batidas.push(i);
+  const pessoas = new Map(); let mesRel = null;
+  for (const r of linhas) {
+    const m = String(r[0]).match(/(\d{2})\/(\d{2})\/(\d{4})/);
+    if (!m || !norm(r[cNome])) continue;
+    const n = norm(r[cNome]), eq = String(r[cEq]).trim();
+    mesRel = mesRel || `${m[3]}-${m[2]}`;
+    const chave = n + "|" + norm(eq);
+    if (!pessoas.has(chave)) pessoas.set(chave, { id:chave, nome:String(r[cNome]).replace(/\s+/g, " ").trim(), n, equipe:eq, op:operacaoDaEquipe(eq), sup:ehSupervisao(eq), dias:{} });
+    pessoas.get(chave).dias[+m[1]] = batidas.some(i => String(r[i]).trim() !== "") ? 1 : 0;
+  }
+  return { pessoas:[...pessoas.values()], mesRel };
+}
+
+function lerFaltas(linhas) {
+  const ci = linhas.findIndex(r => norm(r[0]) === "NOME" && norm(r[1]) === "DATA");
+  if (ci < 0) throw new Error("Não achei as colunas Nome / Data. É o relatório de Faltas do Pontomais?");
+  const out = {};
+  for (const r of linhas.slice(ci + 1)) {
+    const m = String(r[1]).match(/(\d{2})\/(\d{2})\/(\d{4})/);
+    if (!m) continue;
+    const n = norm(r[0]); (out[n] = out[n] || []).push(+m[1]);
+  }
+  return out;
+}
+
+document.querySelectorAll(".up input").forEach(inp => inp.addEventListener("change", async e => {
+  const arq = e.target.files[0]; e.target.value = "";
+  if (!arq || M.fechado) return;
+  const tipo = e.target.dataset.tipo;
+  $("carregando").classList.remove("hidden");
+  await new Promise(r => setTimeout(r, 30));
+  try {
+    if (tipo === "360") { M.ind = ler360(await lerPlanilha(arq, "Performance Geral")); M.arquivos["360"] = { nome:arq.name, qtd:M.ind.length }; }
+    if (tipo === "faltas") { M.faltas = lerFaltas(await lerPlanilha(arq)); M.arquivos.faltas = { nome:arq.name, qtd:Object.values(M.faltas).reduce((a, l) => a + l.length, 0) }; }
+    if (tipo === "jornada") {
+      const j = lerJornada(await lerPlanilha(arq));
+      if (j.mesRel && j.mesRel !== M.mes && !confirm(`Este relatório é de ${rotuloMes(j.mesRel)}, mas o mês aberto é ${rotuloMes(M.mes)}. Importar mesmo assim?`)) return;
+      M.ponto = j.pessoas;
+      M.arquivos.jornada = { nome:arq.name, qtd:j.pessoas.filter(p => !p.sup).length, sup:j.pessoas.filter(p => p.sup).length };
+    }
+    salvarTudo(); render(); toast("Relatório importado!");
+  } catch (err) { alert(err.message); }
+  finally { $("carregando").classList.add("hidden"); }
+}));
+
+// =====================================================================
+// Montagem: atendentes, supervisores, vínculos
+// =====================================================================
+function diasDoMes(mes) { const [a, m] = mes.split("-").map(Number); return new Date(a, m, 0).getDate(); }
+
+// Classifica cada dia: X trabalhou, F falta, L folga, A férias/afastamento, "" fora do período.
+function classificarDias(p) {
+  const total = diasDoMes(M.mes), falt = new Set(M.faltas[p.n] || []), out = [];
+  for (let d = 1; d <= total; d++) out.push(!(d in p.dias) ? "" : p.dias[d] ? "X" : falt.has(d) ? "F" : "L");
+  const lim = V().diasAusencia;
+  for (let i = 0; i < out.length;) {
+    if (out[i] !== "L") { i++; continue; }
+    let j = i; while (j < out.length && out[j] === "L") j++;
+    if (j - i >= lim) for (let k = i; k < j; k++) out[k] = "A";
+    i = j;
+  }
+  return out;
+}
+
+function nomeExibido(p) { return cfg.sociais[p.n] || p.nome; }
+function pessoaDe(id) { return M.pessoas[id] = M.pessoas[id] || { adv:0, erros:0, susp:false, faltas:null, canal:null, elegivel:null, digital:{} }; }
+
+function montar() {
+  const atend = M.ponto.filter(p => !p.sup);
+  const porNome = new Map(); atend.forEach(p => { if (!porNome.has(p.n)) porNome.set(p.n, p); });
+  const ligado = new Map(); // id ponto -> registro 360
+  const soltos360 = [];
+  for (const i of M.ind) {
+    if (cfg.ignorar360.includes(i.n)) continue;
+    const alvo = porNome.get(i.n) || porNome.get(cfg.vinculos[i.n]);
+    if (alvo && !ligado.has(alvo.id)) ligado.set(alvo.id, i); else soltos360.push(i);
+  }
+  const lista = atend.map(p => {
+    const e = pessoaDe(p.id), i = ligado.get(p.id) || null;
+    const dias = classificarDias(p);
+    const contados = dias.filter(x => x === "X" || x === "L").length;
+    const canal = e.canal || cfg.canais[p.n] || "VOZ";
+    return { p, e, i, dias, contados, canal, faltas: e.faltas ?? (M.faltas[p.n] || []).length };
+  });
+  const sups = M.ponto.filter(p => p.sup);
+  const presenca = {};
+  sups.forEach(p => { const dias = classificarDias(p); presenca[p.id] = { dias, contados:dias.filter(x => x === "X" || x === "L").length }; });
+  return { lista, soltos360, sups, presenca };
+}
+
+// =====================================================================
+// Cálculo
+// =====================================================================
+function reguaNS(op, teto) {
+  const v = V(), meta = num(cfg.metas[op] ?? 80), ns = M.ns[op] || {};
+  const real = op === NORDESTE_JABO ? (num(ns.a) + num(ns.b)) / 2 : num(ns.a);
+  const piso = meta - v.regua;
+  const pct = real >= meta ? 100 : real <= piso ? 0 : ((real - piso) / v.regua) * 100;
+  return { meta, real:r2(real), pct:r2(pct), valor:r2(teto * pct / 100) };
+}
+
+function indicadoresDe(e, cart) {
+  const d = e.digital[cart];
+  return d && d.indicadores ? d.indicadores : clone((cfg.carteiras[cart] || { indicadores:[] }).indicadores).map(x => Object.assign(x, { apurado:"" }));
+}
+function bateu(ind) {
+  const a = valorIndicador(ind.apurado, ind.formato), m = valorIndicador(ind.meta, ind.formato);
+  if (isNaN(a) || isNaN(m)) return false;
+  return ind.regra === "maior" ? a >= m : a > 0 && a <= m;
+}
+
+function calcularAtendente(x) {
+  const v = V(), linhas = [];
+  const elegivel = x.e.elegivel ?? (x.contados >= v.diasMin);
+  let p1 = 0, p2 = 0, rot1 = "Pesquisa", rot2 = "NS";
+  if (x.canal === "DIGITAL") {
+    const carts = Object.keys(x.e.digital).filter(c => x.e.digital[c] && x.e.digital[c].on);
+    rot1 = "Indicadores"; rot2 = "";
+    let soma = 0;
+    carts.forEach(c => {
+      let sub = 0;
+      indicadoresDe(x.e, c).forEach(ind => { const ok = bateu(ind); if (ok) sub += num(ind.valor); linhas.push([`${c} · ${ind.nome}: ${ind.apurado || "—"} (meta ${ind.regra === "maior" ? "≥" : "≤"} ${ind.meta})`, ok ? num(ind.valor) : 0]); });
+      soma += sub;
+    });
+    p1 = carts.length ? r2(soma / carts.length) : 0;
+    if (carts.length > 1) linhas.push([`Média de ${carts.length} carteiras`, p1]);
+    if (!carts.length) linhas.push(["Nenhuma carteira digital lançada", 0]);
+  } else {
+    const temPesq = !!x.i;
+    p1 = temPesq && x.i.pesq >= v.pesqMeta ? v.pesqValor : 0;
+    linhas.push([temPesq ? `Pesquisa ${x.i.pesq.toLocaleString("pt-BR")}% (meta ${v.pesqMeta}%)` : "Sem pesquisa no 360", p1]);
+    const ns = reguaNS(x.p.op, v.nsValor); p2 = ns.valor;
+    linhas.push([`NS da operação ${ns.real.toLocaleString("pt-BR")}% (meta ${ns.meta}%, paga ${ns.pct.toLocaleString("pt-BR")}%)`, p2]);
+  }
+  const bruto = r2(p1 + p2);
+  let desc = 0;
+  if (x.e.susp) { desc = bruto; linhas.push(["Suspensão no mês: zera o bônus", -bruto]); }
+  else {
+    [["Faltas", x.faltas], ["Advertências", x.e.adv], ["Erros", x.e.erros]].forEach(([n, q]) => { if (num(q) > 0) { desc += num(q) * v.desconto; linhas.push([`${n}: ${num(q)} × ${brl(v.desconto)}`, -num(q) * v.desconto]); } });
+  }
+  let total = r2(Math.max(0, bruto - desc));
+  if (!elegivel) { linhas.push([`Só ${x.contados} dias no mês (mínimo ${v.diasMin}): não recebe`, -total]); total = 0; }
+  return { p1, p2, rot1, rot2, bruto, desc:r2(Math.min(desc, bruto)), total, linhas, elegivel };
+}
+
+function calcularSupervisores(base) {
+  const v = V(), out = [];
+  base.sups.forEach(s => {
+    const ops = Object.keys(cfg.supervisoresOp).filter(op => (cfg.supervisoresOp[op] || []).includes(s.n) && opsAtivas(base).includes(op)).sort();
+    if (!ops.length) return;
+    const rows = ops.map(op => {
+      const k = op + "|" + s.n, m = M.sup[k] || {};
+      const hc = m.hc ?? base.lista.filter(x => x.p.op === op).length;
+      const ns = reguaNS(op, v.supValor);
+      const turn = hc > 0 ? r2((num(m.desl) / hc) * v.supValor) : 0;
+      const err = Math.min(v.supErroTeto, num(m.erros) * v.supErroValor);
+      return { op, hc, desl:num(m.desl), erros:num(m.erros), ns, turn, err, liq:r2(Math.max(0, ns.valor - turn - err)) };
+    });
+    const pr = base.presenca[s.id] || { contados:99 }, ajuste = (M.pessoas[s.id] || {}).elegivel;
+    const elegivel = ajuste ?? (pr.contados >= v.diasMin);
+    const total = elegivel ? r2(rows.reduce((a, r) => a + r.liq, 0) / rows.length) : 0;
+    out.push({ s, rows, elegivel, contados:pr.contados, bruto:r2(rows.reduce((a, r) => a + r.ns.valor, 0) / rows.length), turn:r2(rows.reduce((a, r) => a + r.turn, 0) / rows.length), err:r2(rows.reduce((a, r) => a + r.err, 0) / rows.length), total });
+  });
+  return out;
+}
+const opsAtivas = base => [...new Set(base.lista.filter(x => x.canal === "VOZ").map(x => x.p.op))].sort();
+
+// =====================================================================
+// Tela
+// =====================================================================
+function rotuloMes(m) { const [a, mm] = m.split("-"); return ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"][+mm - 1] + "/" + a; }
+
+function render() {
+  const base = montar();
+  $("aviso-fechado").classList.toggle("hidden", !M.fechado);
+  document.querySelectorAll("main input, main select, main .seg button, #btn-nova-cart").forEach(el => {
+    if (el.closest("#filtro-r") || ["busca-l", "op-l", "busca-r", "op-r"].includes(el.id)) return;
+    el.disabled = M.fechado;
+  });
+  document.querySelectorAll(".v-diasmin").forEach(e => e.textContent = V().diasMin);
+  document.querySelectorAll(".v-diasaus").forEach(e => e.textContent = V().diasAusencia);
+  document.querySelectorAll(".v-regua").forEach(e => e.textContent = V().regua);
+  renderPassos(base);
+  renderUploads();
+  renderPendencias(base);
+  renderMetas(base);
+  renderLancamentos(base);
+  renderResultado(base);
+  document.querySelectorAll("main section").forEach(s => s.classList.toggle("hidden", +s.dataset.passo !== passo));
+  if (M.fechado) document.querySelectorAll("main input, main select").forEach(el => { if (!["busca-l", "op-l", "busca-r", "op-r"].includes(el.id)) el.disabled = true; });
+}
+
+function pendencias(base) {
+  const nomes = base.soltos360.length;
+  const sem = base.lista.filter(x => !x.i && !x.e.canal && !cfg.canais[x.p.n]).length;
+  const dias = listaPresenca(base).filter(x => x.contados < V().diasMin && x.e.elegivel == null).length;
+  return { nomes, sem, dias, total:nomes + sem + dias };
+}
+
+function renderPassos(base) {
+  const pe = pendencias(base), arq = Object.keys(M.arquivos).length;
+  const res = base.lista.reduce((a, x) => a + calcularAtendente(x).total, 0) + calcularSupervisores(base).reduce((a, x) => a + x.total, 0);
+  const info = [
+    ["Relatórios", arq === 3 ? "3 de 3 importados" : `${arq} de 3 importados`, arq === 3, arq < 3],
+    ["Pendências", pe.total ? `${pe.total} para conferir` : (arq ? "Nada pendente" : "—"), arq && !pe.total, pe.total > 0],
+    ["Metas", `${opsAtivas(base).length} operações`, false, false],
+    ["Lançamentos", `${base.lista.length} atendentes`, false, false],
+    ["Resultado", M.fechado ? "Mês fechado" : brl(res), M.fechado, false]
+  ];
+  $("passos").innerHTML = info.map(([t, s, ok, pend], i) =>
+    `<button class="passo ${passo === i + 1 ? "ativo" : ""} ${ok ? "ok" : ""} ${pend ? "tem-pend" : ""}" data-ir="${i + 1}"><span class="num">${ok ? "✓" : i + 1}</span><b>${t}</b><small>${esc(s)}</small></button>`).join("");
+}
+
+function renderUploads() {
+  [["360", "up-360", "atendentes"], ["jornada", "up-jornada", "atendentes"], ["faltas", "up-faltas", "faltas"]].forEach(([k, id, pal]) => {
+    const a = M.arquivos[k], el = $(id);
+    el.classList.toggle("ok", !!a);
+    el.querySelector(".st").textContent = a ? `✓ ${a.qtd} ${pal}${a.sup ? ` e ${a.sup} supervisores` : ""} · ${a.nome.slice(0, 40)}` : "Ainda não importado";
+  });
+}
+
+const LIGA = new Set(["DE", "DA", "DO", "DAS", "DOS", "E"]);
+function sugestao(nome360, candidatos) {
+  const w = nome360.split(" ").filter(x => !LIGA.has(x));
+  const mesmos = candidatos.filter(p => p.n.split(" ")[0] === w[0]);
+  let melhor = null, pts = -1, empate = false;
+  mesmos.forEach(p => {
+    const t = p.n.split(" ").slice(1).filter(x => !LIGA.has(x));
+    let s = 0;
+    w.slice(1).forEach(x => { if (x.length === 1 ? t.some(y => y[0] === x) : t.includes(x)) s += x.length === 1 ? .5 : 1; });
+    if (s > pts) { pts = s; melhor = p; empate = false; } else if (s === pts) empate = true;
+  });
+  return melhor && !empate ? melhor : null;
+}
+
+function renderPendencias(base) {
+  const livres = base.lista.filter(x => !x.i).map(x => x.p);
+  $("q-nomes").textContent = base.soltos360.length || "";
+  $("lista-nomes").innerHTML = base.soltos360.length ? base.soltos360.map(i => {
+    const sug = sugestao(i.n, livres);
+    const opts = livres.slice().sort((a, b) => a.n.localeCompare(b.n)).map(p => `<option value="${esc(p.n)}" ${sug && sug.id === p.id ? "selected" : ""}>${esc(nomeExibido(p))} · ${esc(p.op)}</option>`).join("");
+    return `<div class="pend"><div class="q"><b>${esc(i.nome)}</b><span class="sub">No 360 · pesquisa ${i.pesq.toLocaleString("pt-BR")}%${sug ? " · sugestão marcada" : ""}</span></div>
+      <select data-n360="${esc(i.n)}"><option value="">Quem é no ponto?</option>${opts}</select>
+      <button class="btn forte" data-vincular="${esc(i.n)}">Vincular</button><button class="btn" data-ignorar="${esc(i.n)}" title="Não é atendente (ex.: login de supervisão)">Não é atendente</button></div>`;
+  }).join("") : `<div class="tudo-ok">${M.ind.length ? "Todos os nomes do 360 foram reconhecidos." : "Importe o 360 e a Jornada para conferir."}</div>`;
+
+  const sem = base.lista.filter(x => !x.i);
+  $("q-sem360").textContent = sem.length || "";
+  $("lista-sem360").innerHTML = sem.length ? sem.map(x => `<div class="pend"><div class="q"><b>${esc(nomeExibido(x.p))}</b><span class="sub">${esc(x.p.op)}</span></div>${segCanal(x)}</div>`).join("") : `<div class="tudo-ok">${M.ponto.length ? "Todos os atendentes têm pesquisa no 360." : "Importe a Jornada para conferir."}</div>`;
+
+  const poucos = listaPresenca(base).filter(x => x.contados < V().diasMin || x.e.elegivel != null).sort((a, b) => a.contados - b.contados);
+  $("q-dias").textContent = poucos.length || "";
+  $("lista-dias").innerHTML = poucos.length ? poucos.map(x => {
+    const eleg = x.e.elegivel ?? (x.contados >= V().diasMin);
+    return `<div class="pend"><div class="q"><b>${esc(nomeExibido(x.p))}</b><span class="sub">${x.ehSup ? "Supervisão" : esc(x.p.op)} · <b>${x.contados} dias</b>${x.e.elegivel != null ? " · ajustado à mão" : ""}</span></div>
+      <span class="dias">${x.dias.map((d, k) => `<i class="${d}" title="Dia ${k + 1}"></i>`).join("")}</span>
+      <span class="seg"><button data-eleg="${esc(x.p.id)}" data-v="1" class="${eleg ? "on" : ""}">Recebe</button><button data-eleg="${esc(x.p.id)}" data-v="0" class="${!eleg ? "on" : ""}">Não recebe</button></span></div>`;
+  }).join("") : `<div class="tudo-ok">${M.ponto.length ? `Todo mundo tem ${V().diasMin} dias ou mais.` : "Importe a Jornada para conferir."}</div>`;
+}
+
+// Atendentes + supervisores vinculados a alguma operação, para a regra dos dias.
+function listaPresenca(base) {
+  const sups = calcularSupervisoresBase(base).map(({ s }) => Object.assign({ p:s, e:pessoaDe(s.id), ehSup:true }, base.presenca[s.id]));
+  return base.lista.concat(sups);
+}
+
+function segCanal(x) {
+  return `<span class="seg"><button data-canal="${esc(x.p.id)}" data-v="VOZ" class="${x.canal === "VOZ" ? "on" : ""}">Voz</button><button data-canal="${esc(x.p.id)}" data-v="DIGITAL" class="${x.canal === "DIGITAL" ? "on dig" : ""}">Digital</button></span>`;
+}
+
+function renderMetas(base) {
+  const ops = opsAtivas(base);
+  const sups = base.sups.slice().sort((a, b) => a.n.localeCompare(b.n));
+  $("tb-ops").innerHTML = ops.length ? ops.map(op => {
+    const r = reguaNS(op, 100), ns = M.ns[op] || {}, dual = op === NORDESTE_JABO;
+    const lig = cfg.supervisoresOp[op] || [];
+    const nomeSup = n => { const s = sups.find(x => x.n === n); return s ? nomeExibido(s) : n; };
+    return `<tr><td class="e nome">${esc(op)}</td><td>${base.lista.filter(x => x.p.op === op && x.canal === "VOZ").length}</td>
+      <td><input class="curto" type="text" inputmode="decimal" data-meta="${esc(op)}" value="${esc(cfg.metas[op] ?? 80)}"></td>
+      <td>${dual ? `<input class="curto" type="text" inputmode="decimal" data-ns="${esc(op)}" data-k="a" value="${esc(ns.a ?? "")}" placeholder="Nordeste"> <input class="curto" type="text" inputmode="decimal" data-ns="${esc(op)}" data-k="b" value="${esc(ns.b ?? "")}" placeholder="Jabotic.">` : `<input class="curto" type="text" inputmode="decimal" data-ns="${esc(op)}" data-k="a" value="${esc(ns.a ?? "")}">`}</td>
+      <td><span class="selo ${r.pct >= 100 ? "s-verde" : r.pct > 0 ? "s-ambar" : "s-rosa"}">${r.pct.toLocaleString("pt-BR")}%</span></td>
+      <td class="e"><div class="chips">${lig.map(n => `<span class="chip">${esc(nomeSup(n))}<button data-tirasup="${esc(op)}" data-n="${esc(n)}" title="Tirar">×</button></span>`).join("")}
+        <select class="add-sel" data-addsup="${esc(op)}"><option value="">+ supervisor</option>${sups.filter(s => !lig.includes(s.n)).map(s => `<option value="${esc(s.n)}">${esc(nomeExibido(s))}</option>`).join("")}</select></div></td></tr>`;
+  }).join("") : `<tr><td colspan="6" class="zero">Importe a Jornada para listar as operações.</td></tr>`;
+
+  $("lista-cart").innerHTML = Object.keys(cfg.carteiras).sort().map(c => `<div class="cart"><div class="cart-topo"><b>${esc(c)}</b><button class="x" data-delcart="${esc(c)}" title="Excluir carteira">Excluir</button></div>
+    ${linhasIndicadores(cfg.carteiras[c].indicadores, `data-cart="${esc(c)}"`, false)}
+    <button class="link" data-addind="${esc(c)}">+ indicador</button></div>`).join("");
+}
+
+function linhasIndicadores(lista, attr, comApurado) {
+  const cab = `<div class="ind cab"><span>Indicador</span><span>Bate quando</span><span>Meta</span><span>${comApurado ? "Apurado" : "Valor R$"}</span><span></span></div>`;
+  return cab + lista.map((ind, k) => `<div class="ind">
+    <input type="text" ${attr} data-k="${k}" data-campo="nome" value="${esc(ind.nome)}" placeholder="Ex.: TMA">
+    <select ${attr} data-k="${k}" data-campo="tipo">
+      <option value="menor|tempo" ${ind.regra === "menor" && ind.formato === "tempo" ? "selected" : ""}>Tempo ≤ meta</option>
+      <option value="maior|tempo" ${ind.regra === "maior" && ind.formato === "tempo" ? "selected" : ""}>Tempo ≥ meta</option>
+      <option value="maior|numero" ${ind.regra === "maior" && ind.formato === "numero" ? "selected" : ""}>Número ≥ meta</option>
+      <option value="menor|numero" ${ind.regra === "menor" && ind.formato === "numero" ? "selected" : ""}>Número ≤ meta</option></select>
+    <input type="text" ${attr} data-k="${k}" data-campo="meta" value="${esc(ind.meta)}" placeholder="${ind.formato === "tempo" ? "mm:ss" : "0"}">
+    ${comApurado ? `<input type="text" ${attr} data-k="${k}" data-campo="apurado" value="${esc(ind.apurado ?? "")}" placeholder="${ind.formato === "tempo" ? "mm:ss" : "0"}" style="${bateu(ind) ? "border-color:#16a34a" : ""}">`
+                 : `<input type="text" inputmode="decimal" ${attr} data-k="${k}" data-campo="valor" value="${esc(ind.valor)}">`}
+    <button class="x" ${attr} data-k="${k}" data-campo="del" title="Tirar">×</button></div>`).join("");
+}
+
+function filtroOps(sel, base) {
+  const atual = sel.value, ops = [...new Set(base.lista.map(x => x.p.op))].sort();
+  sel.innerHTML = `<option value="">Todas as operações</option>` + ops.map(o => `<option ${o === atual ? "selected" : ""}>${esc(o)}</option>`).join("");
+}
+function filtrar(base, busca, op) {
+  const b = norm(busca);
+  return base.lista.filter(x => (!op || x.p.op === op) && (!b || norm(nomeExibido(x.p)).includes(b) || x.p.n.includes(b)))
+    .sort((a, c) => a.p.op.localeCompare(c.p.op) || nomeExibido(a.p).localeCompare(nomeExibido(c.p)));
+}
+
+function renderLancamentos(base) {
+  filtroOps($("op-l"), base);
+  const lista = filtrar(base, $("busca-l").value, $("op-l").value);
+  $("tb-lanc").innerHTML = lista.length ? lista.map(x => {
+    const id = esc(x.p.id), carts = Object.keys(x.e.digital).filter(c => x.e.digital[c].on);
+    return `<tr><td class="e"><span class="nome">${esc(nomeExibido(x.p))}</span><span class="sub">${esc(x.p.op)}</span></td>
+      <td>${segCanal(x)}</td>
+      <td><input class="curto" type="number" min="0" data-lanc="${id}" data-campo="faltas" value="${x.faltas}"></td>
+      <td><input class="curto" type="number" min="0" data-lanc="${id}" data-campo="adv" value="${num(x.e.adv)}"></td>
+      <td><input class="curto" type="number" min="0" data-lanc="${id}" data-campo="erros" value="${num(x.e.erros)}"></td>
+      <td><input type="checkbox" data-lanc="${id}" data-campo="susp" ${x.e.susp ? "checked" : ""}></td>
+      <td>${x.canal === "DIGITAL" ? `<button class="btn" data-dig="${id}">Indicadores${carts.length ? ` (${carts.length})` : ""}</button>` : `<span class="zero">—</span>`}</td></tr>`;
+  }).join("") : `<tr><td colspan="7" class="zero">Nenhum atendente.</td></tr>`;
+
+  const linhas = [];
+  calcularSupervisoresBase(base).forEach(({ s, ops }) => ops.forEach(op => {
+    const k = op + "|" + s.n, m = M.sup[k] || {}, hcAuto = base.lista.filter(x => x.p.op === op).length;
+    linhas.push(`<tr><td class="e nome">${esc(nomeExibido(s))}</td><td class="e">${esc(op)}</td>
+      <td><input class="curto" type="number" min="0" data-sup="${esc(k)}" data-campo="hc" value="${m.hc ?? hcAuto}"></td>
+      <td><input class="curto" type="number" min="0" data-sup="${esc(k)}" data-campo="desl" value="${num(m.desl)}"></td>
+      <td><input class="curto" type="number" min="0" data-sup="${esc(k)}" data-campo="erros" value="${num(m.erros)}"></td></tr>`);
+  }));
+  $("tb-sup").innerHTML = linhas.join("") || `<tr><td colspan="5" class="zero">Vincule supervisores às operações no passo Metas.</td></tr>`;
+}
+function calcularSupervisoresBase(base) {
+  const ativas = opsAtivas(base);
+  return base.sups.map(s => ({ s, ops:ativas.filter(op => (cfg.supervisoresOp[op] || []).includes(s.n)) })).filter(x => x.ops.length)
+    .sort((a, b) => nomeExibido(a.s).localeCompare(nomeExibido(b.s)));
+}
+
+function renderResultado(base) {
+  filtroOps($("op-r"), base);
+  const calc = base.lista.map(x => ({ x, c:calcularAtendente(x) }));
+  const sups = calcularSupervisores(base);
+  const soma = f => r2(calc.filter(f).reduce((a, y) => a + y.c.total, 0));
+  const tv = soma(y => y.x.canal === "VOZ"), td = soma(y => y.x.canal === "DIGITAL"), ts = r2(sups.reduce((a, s) => a + s.total, 0));
+  const recebem = calc.filter(y => y.c.total > 0).length;
+  $("kpis").innerHTML = `
+    <div class="kpi v"><span>Voz</span><b>${brl(tv)}</b><small>${calc.filter(y => y.x.canal === "VOZ").length} atendentes</small></div>
+    <div class="kpi d"><span>Digital</span><b>${brl(td)}</b><small>${calc.filter(y => y.x.canal === "DIGITAL").length} atendentes</small></div>
+    <div class="kpi s"><span>Supervisão</span><b>${brl(ts)}</b><small>${sups.length} supervisores</small></div>
+    <div class="kpi t"><span>Total do mês</span><b>${brl(tv + td + ts)}</b><small>${recebem} de ${calc.length} atendentes recebem</small></div>`;
+
+  const b = norm($("busca-r").value), op = $("op-r").value;
+  const lista = calc.filter(y => (!op || y.x.p.op === op) && (!b || norm(nomeExibido(y.x.p)).includes(b)) && (filtroR === "todos" || (filtroR === "recebe" ? y.c.total > 0 : y.c.total === 0)))
+    .sort((a, c) => a.x.p.op.localeCompare(c.x.p.op) || nomeExibido(a.x.p).localeCompare(nomeExibido(c.x.p)));
+  const v = (n, neg) => n ? `<span class="dinheiro">${neg ? "− " : ""}${brl(n)}</span>` : `<span class="zero">—</span>`;
+  $("tb-res").innerHTML = lista.length ? lista.map(({ x, c }) => `<tr class="clicavel" data-conta="${esc(x.p.id)}">
+      <td class="e"><span class="nome">${esc(nomeExibido(x.p))}</span><span class="sub">${esc(x.p.op)}${!c.elegivel ? ` · <span style="color:var(--rosa)">menos de ${V().diasMin} dias</span>` : ""}</span></td>
+      <td><span class="selo ${x.canal === "DIGITAL" ? "s-roxo" : "s-azul"}">${x.canal === "DIGITAL" ? "Digital" : "Voz"}</span></td>
+      <td class="d">${v(c.p1)}</td><td class="d">${v(c.p2)}</td><td class="d" style="color:var(--rosa)">${v(c.desc, true)}</td>
+      <td class="d ${c.total ? "total" : "zero"}">${brl(c.total)}</td></tr>`).join("") : `<tr><td colspan="6" class="zero">Nenhum atendente.</td></tr>`;
+  $("tf-res").innerHTML = lista.length ? `<tr><td class="e" colspan="5">${lista.length} atendentes</td><td class="d">${brl(lista.reduce((a, y) => a + y.c.total, 0))}</td></tr>` : "";
+
+  $("tb-res-sup").innerHTML = sups.length ? sups.map(s => `<tr class="clicavel" data-contasup="${esc(s.s.id)}">
+      <td class="e"><span class="nome">${esc(nomeExibido(s.s))}</span>${!s.elegivel ? `<span class="sub" style="color:var(--rosa)">menos de ${V().diasMin} dias</span>` : ""}</td><td class="e"><span class="sub" style="font-size:.8rem">${s.rows.map(r => esc(r.op)).join("<br>")}</span></td>
+      <td class="d">${v(s.bruto)}</td><td class="d" style="color:var(--rosa)">${v(s.turn, true)}</td><td class="d" style="color:var(--rosa)">${v(s.err, true)}</td>
+      <td class="d ${s.total ? "total" : "zero"}">${brl(s.total)}</td></tr>`).join("") : `<tr><td colspan="6" class="zero">Nenhum supervisor vinculado.</td></tr>`;
+  $("btn-fechar").textContent = M.fechado ? "Mês fechado" : "Fechar o mês";
+  $("btn-fechar").disabled = M.fechado;
+}
+
+// =====================================================================
+// Detalhe, card, nome social
+// =====================================================================
+let abertoConta = null;
+function abrirConta(id) {
+  const base = montar(), x = base.lista.find(y => y.p.id === id); if (!x) return;
+  const c = calcularAtendente(x); abertoConta = { tipo:"at", x, c };
+  $("c-nome").textContent = nomeExibido(x.p);
+  $("c-sub").textContent = `${x.p.op} · ${x.canal === "DIGITAL" ? "Digital" : "Voz"} · ${x.contados} dias no mês · ${rotuloMes(M.mes)}`;
+  $("c-tabela").innerHTML = c.linhas.map(([t, val]) => `<tr class="${val < 0 ? "menos" : ""}"><td>${esc(t)}</td><td>${val < 0 ? "− " + brl(-val) : brl(val)}</td></tr>`).join("") +
+    `<tr class="fim"><td>Total a receber</td><td>${brl(c.total)}</td></tr>`;
+  $("c-social").classList.remove("hidden");
+  $("dlg-conta").showModal();
+}
+function abrirContaSup(id) {
+  const base = montar(), s = calcularSupervisores(base).find(y => y.s.id === id); if (!s) return;
+  abertoConta = { tipo:"sup", s };
+  $("c-nome").textContent = nomeExibido(s.s);
+  $("c-sub").textContent = `Supervisão · ${s.rows.length} operação(ões) · ${rotuloMes(M.mes)}`;
+  const l = [];
+  s.rows.forEach(r => {
+    l.push([`<b>${esc(r.op)}</b> · NS ${r.ns.real.toLocaleString("pt-BR")}% (meta ${r.ns.meta}%)`, r.ns.valor]);
+    if (r.turn) l.push([`Turnover: ${r.desl} de ${r.hc} pessoas`, -r.turn]);
+    if (r.err) l.push([`Erros: ${r.erros}`, -r.err]);
+    l.push([`Líquido em ${esc(r.op)}`, r.liq]);
+  });
+  if (s.rows.length > 1) l.push([`Média de ${s.rows.length} operações`, s.total]);
+  if (!s.elegivel) l.push([`Só ${s.contados} dias no mês (mínimo ${V().diasMin}): não recebe`, 0]);
+  $("c-tabela").innerHTML = l.map(([t, val]) => `<tr class="${val < 0 ? "menos" : ""}"><td>${t}</td><td>${val < 0 ? "− " + brl(-val) : brl(val)}</td></tr>`).join("") +
+    `<tr class="fim"><td>Total a receber</td><td>${brl(s.total)}</td></tr>`;
+  $("dlg-conta").showModal();
+}
+
+function desenharCard(titulo, sub, linhas, total) {
+  const W = 720, linhaH = 46, H = 300 + linhas.length * linhaH;
+  const cv = document.createElement("canvas"); cv.width = W * 2; cv.height = H * 2;
+  const g = cv.getContext("2d"); g.scale(2, 2);
+  g.fillStyle = "#ffffff"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#0f172a"; g.fillRect(0, 0, W, 120);
+  g.fillStyle = "#38bdf8"; g.font = "600 15px system-ui, sans-serif"; g.fillText("BÔNUS · " + rotuloMes(M.mes).toUpperCase(), 36, 44);
+  g.fillStyle = "#ffffff"; g.font = "700 26px system-ui, sans-serif"; g.fillText(titulo.slice(0, 42), 36, 80);
+  g.fillStyle = "#94a3b8"; g.font = "15px system-ui, sans-serif"; g.fillText(sub.slice(0, 80), 36, 104);
+  let y = 160;
+  g.font = "16px system-ui, sans-serif";
+  linhas.forEach(([t, v]) => {
+    g.fillStyle = "#334155"; g.textAlign = "left"; g.fillText(String(t).replace(/<[^>]+>/g, "").slice(0, 62), 36, y);
+    g.fillStyle = v < 0 ? "#db2777" : "#0f172a"; g.textAlign = "right"; g.fillText(v < 0 ? "− " + brl(-v) : brl(v), W - 36, y);
+    g.fillStyle = "#e2e8f0"; g.fillRect(36, y + 16, W - 72, 1); y += linhaH;
+  });
+  g.textAlign = "left";
+  g.fillStyle = "#dcfce7"; g.fillRect(36, y, W - 72, 74);
+  g.fillStyle = "#15803d"; g.font = "600 16px system-ui, sans-serif"; g.fillText("Total a receber", 56, y + 44);
+  g.font = "800 28px system-ui, sans-serif"; g.textAlign = "right"; g.fillText(brl(total), W - 56, y + 47); g.textAlign = "left";
+  return cv;
+}
+function cardAtendente(x, c) { return desenharCard(nomeExibido(x.p), `${x.p.op} · ${x.canal === "DIGITAL" ? "Canal digital" : "Voz"}`, c.linhas, c.total); }
+function cardSup(s) {
+  const l = []; s.rows.forEach(r => { l.push([`${r.op} · NS ${r.ns.real}%`, r.ns.valor]); if (r.turn) l.push(["Turnover", -r.turn]); if (r.err) l.push(["Erros", -r.err]); });
+  if (s.rows.length > 1) l.push([`Média de ${s.rows.length} operações`, s.total]);
+  return desenharCard(nomeExibido(s.s), "Supervisão", l, s.total);
+}
+const nomeArq = s => norm(s).replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "");
+function baixar(url, nome) { const a = document.createElement("a"); a.href = url; a.download = nome; a.click(); }
+
+$("c-card").onclick = () => {
+  const a = abertoConta; if (!a) return;
+  const cv = a.tipo === "at" ? cardAtendente(a.x, a.c) : cardSup(a.s);
+  baixar(cv.toDataURL("image/png"), `Bonus_${M.mes}_${nomeArq(a.tipo === "at" ? nomeExibido(a.x.p) : nomeExibido(a.s.s))}.png`);
+};
+$("btn-cards").onclick = async () => {
+  const base = montar(), zip = new JSZip();
+  const blob = cv => new Promise(r => cv.toBlob(r, "image/png"));
+  for (const x of base.lista) zip.file(`atendentes/${nomeArq(x.p.op)}/${nomeArq(nomeExibido(x.p))}.png`, await blob(cardAtendente(x, calcularAtendente(x))));
+  for (const s of calcularSupervisores(base)) zip.file(`supervisores/${nomeArq(nomeExibido(s.s))}.png`, await blob(cardSup(s)));
+  const url = URL.createObjectURL(await zip.generateAsync({ type:"blob" }));
+  baixar(url, `Cards_Bonus_${M.mes}.zip`); setTimeout(() => URL.revokeObjectURL(url), 5000);
+};
+
+let socialAlvo = null;
+$("c-social").onclick = () => {
+  const p = abertoConta.tipo === "at" ? abertoConta.x.p : abertoConta.s.s;
+  socialAlvo = p; $("s-civil").textContent = "Nome no ponto: " + p.nome; $("s-nome").value = cfg.sociais[p.n] || "";
+  $("dlg-social").showModal(); $("s-nome").focus();
+};
+$("s-salvar").onclick = () => { const v = $("s-nome").value.trim(); if (v) cfg.sociais[socialAlvo.n] = v; else delete cfg.sociais[socialAlvo.n]; salvarTudo(); $("dlg-social").close(); $("dlg-conta").close(); render(); };
+$("s-remover").onclick = () => { delete cfg.sociais[socialAlvo.n]; salvarTudo(); $("dlg-social").close(); $("dlg-conta").close(); render(); };
+
+// =====================================================================
+// Digital de um atendente
+// =====================================================================
+let digAlvo = null;
+function abrirDigital(id) { digAlvo = id; renderDigital(); $("dlg-dig").showModal(); }
+function renderDigital() {
+  const base = montar(), x = base.lista.find(y => y.p.id === digAlvo); if (!x) return;
+  $("d-nome").textContent = nomeExibido(x.p);
+  const carts = [...new Set([...Object.keys(cfg.carteiras), ...Object.keys(x.e.digital)])].sort();
+  $("d-corpo").innerHTML = carts.map(c => {
+    const d = x.e.digital[c], on = d && d.on;
+    const lista = indicadoresDe(x.e, c);
+    let sub = 0; lista.forEach(i => { if (bateu(i)) sub += num(i.valor); });
+    return `<div class="cart"><div class="cart-topo"><label style="display:flex; gap:.5rem; align-items:center; cursor:pointer"><input type="checkbox" data-dcart="${esc(c)}" ${on ? "checked" : ""} ${M.fechado ? "disabled" : ""}><b>${esc(c)}</b></label>${on ? `<span class="selo s-verde">${brl(sub)}</span>` : ""}</div>
+      ${on ? linhasIndicadoresPessoa(lista, c) + `<button class="link" data-daddind="${esc(c)}">+ indicador</button>` : ""}</div>`;
+  }).join("");
+  if (M.fechado) $("d-corpo").querySelectorAll("input,select,button").forEach(e => e.disabled = true);
+}
+function linhasIndicadoresPessoa(lista, c) {
+  const attr = `data-dind="${esc(c)}"`;
+  const cab = `<div class="ind cab" style="grid-template-columns:1.6fr 1.5fr .9fr .9fr .8fr auto; justify-content:stretch"><span>Indicador</span><span>Bate quando</span><span>Meta</span><span>Apurado</span><span>Valor R$</span><span></span></div>`;
+  return cab + lista.map((ind, k) => `<div class="ind" style="grid-template-columns:1.6fr 1.5fr .9fr .9fr .8fr auto; justify-content:stretch">
+    <input type="text" ${attr} data-k="${k}" data-campo="nome" value="${esc(ind.nome)}">
+    <select ${attr} data-k="${k}" data-campo="tipo">${[["menor|tempo","Tempo ≤ meta"],["maior|tempo","Tempo ≥ meta"],["maior|numero","Número ≥ meta"],["menor|numero","Número ≤ meta"]].map(([v, t]) => `<option value="${v}" ${v === ind.regra + "|" + ind.formato ? "selected" : ""}>${t}</option>`).join("")}</select>
+    <input type="text" ${attr} data-k="${k}" data-campo="meta" value="${esc(ind.meta)}">
+    <input type="text" ${attr} data-k="${k}" data-campo="apurado" value="${esc(ind.apurado ?? "")}" placeholder="${ind.formato === "tempo" ? "mm:ss" : "0"}" style="${bateu(ind) ? "border-color:#16a34a; border-width:2px" : ""}">
+    <input type="text" inputmode="decimal" ${attr} data-k="${k}" data-campo="valor" value="${esc(ind.valor)}">
+    <button class="x" ${attr} data-k="${k}" data-campo="del">×</button></div>`).join("");
+}
+$("d-corpo").addEventListener("change", e => {
+  const t = e.target, e2 = pessoaDe(digAlvo);
+  if (t.dataset.dcart) {
+    const c = t.dataset.dcart;
+    if (t.checked) e2.digital[c] = { on:true, indicadores:indicadoresDe(e2, c) }; else if (e2.digital[c]) e2.digital[c].on = false;
+  } else if (t.dataset.dind) {
+    const c = t.dataset.dind, l = e2.digital[c].indicadores, i = l[+t.dataset.k];
+    if (t.dataset.campo === "tipo") [i.regra, i.formato] = t.value.split("|"); else i[t.dataset.campo] = t.value;
+  } else return;
+  salvarTudo(); renderDigital(); render();
+});
+$("d-corpo").addEventListener("click", e => {
+  const t = e.target, e2 = pessoaDe(digAlvo);
+  if (t.dataset.daddind) { e2.digital[t.dataset.daddind].indicadores.push({ nome:"", regra:"menor", formato:"tempo", meta:"", valor:100, apurado:"" }); }
+  else if (t.dataset.dind && t.dataset.campo === "del") { e2.digital[t.dataset.dind].indicadores.splice(+t.dataset.k, 1); }
+  else return;
+  salvarTudo(); renderDigital(); render();
+});
+
+// =====================================================================
+// Eventos da página
+// =====================================================================
+document.addEventListener("click", e => {
+  const t = e.target.closest("button, tr") || e.target;
+  const d = t.dataset || {};
+  if (d.ir) { passo = +d.ir; render(); window.scrollTo({ top:0, behavior:"smooth" }); return; }
+  if (t.hasAttribute && t.hasAttribute("data-fecha")) { t.closest("dialog").close(); return; }
+  if (d.conta) return abrirConta(d.conta);
+  if (d.contasup) return abrirContaSup(d.contasup);
+  if (d.f) { filtroR = d.f; document.querySelectorAll("#filtro-r button").forEach(b => b.classList.toggle("on", b === t)); render(); return; }
+  if (d.dig) return abrirDigital(d.dig);
+  if (M.fechado) return;
+  if (d.vincular) {
+    const sel = document.querySelector(`select[data-n360="${CSS.escape(d.vincular)}"]`);
+    if (!sel.value) return toast("Escolha a pessoa no ponto.");
+    cfg.vinculos[d.vincular] = sel.value; salvarTudo(); render(); toast("Vínculo salvo para os próximos meses."); return;
+  }
+  if (d.ignorar) { cfg.ignorar360.push(d.ignorar); salvarTudo(); render(); return; }
+  if (d.canal) {
+    const base = montar(), x = base.lista.find(y => y.p.id === d.canal);
+    pessoaDe(d.canal).canal = d.v;
+    if (d.v === "DIGITAL") cfg.canais[x.p.n] = "DIGITAL"; else delete cfg.canais[x.p.n];
+    salvarTudo(); render(); return;
+  }
+  if (d.eleg) { pessoaDe(d.eleg).elegivel = d.v === "1"; salvarTudo(); render(); return; }
+  if (d.tirasup) { cfg.supervisoresOp[d.tirasup] = (cfg.supervisoresOp[d.tirasup] || []).filter(n => n !== d.n); salvarTudo(); render(); return; }
+  if (d.delcart) { if (confirm(`Excluir a carteira ${d.delcart}?`)) { delete cfg.carteiras[d.delcart]; salvarTudo(); render(); } return; }
+  if (d.addind) { cfg.carteiras[d.addind].indicadores.push({ nome:"", regra:"menor", formato:"tempo", meta:"", valor:100 }); salvarTudo(); render(); return; }
+  if (d.cart && d.campo === "del") { cfg.carteiras[d.cart].indicadores.splice(+d.k, 1); salvarTudo(); render(); return; }
+});
+
+document.querySelector("main").addEventListener("change", e => {
+  const t = e.target, d = t.dataset;
+  if (["busca-l", "op-l", "busca-r", "op-r"].includes(t.id)) return render();
+  if (M.fechado) return;
+  if (d.meta) cfg.metas[d.meta] = t.value;
+  else if (d.ns) { M.ns[d.ns] = M.ns[d.ns] || {}; M.ns[d.ns][d.k] = t.value; }
+  else if (d.addsup) { if (t.value) (cfg.supervisoresOp[d.addsup] = cfg.supervisoresOp[d.addsup] || []).push(t.value); }
+  else if (d.cart) { const i = cfg.carteiras[d.cart].indicadores[+d.k]; if (d.campo === "tipo") [i.regra, i.formato] = t.value.split("|"); else i[d.campo] = t.value; }
+  else if (d.lanc) { const p = pessoaDe(d.lanc); p[d.campo] = d.campo === "susp" ? t.checked : num(t.value); }
+  else if (d.sup) { M.sup[d.sup] = M.sup[d.sup] || {}; M.sup[d.sup][d.campo] = num(t.value); }
+  else return;
+  salvarTudo(); render();
+});
+["busca-l", "busca-r"].forEach(id => $(id).addEventListener("input", () => { render(); $(id).focus(); }));
+
+$("btn-nova-cart").onclick = () => {
+  const n = prompt("Nome da carteira digital:"); if (!n || !norm(n)) return;
+  cfg.carteiras[norm(n)] = { indicadores:[{ nome:"TMA", regra:"menor", formato:"tempo", meta:"05:00", valor:100 }] }; salvarTudo(); render();
+};
+
+$("btn-fechar").onclick = () => {
+  const pe = pendencias(montar());
+  if (!confirm((pe.total ? `Ainda há ${pe.total} pendência(s). ` : "") + `Fechar ${rotuloMes(M.mes)}? Depois de fechado, ninguém altera mais (só reabrindo).`)) return;
+  M.fechado = true; M.valores = clone(cfg.valores); salvarTudo(); render(); toast("Mês fechado.");
+};
+$("btn-reabrir").onclick = () => { if (!confirm("Reabrir o mês para edição?")) return; M.fechado = false; M.valores = null; salvarTudo(); render(); };
+
+const CAMPOS_CFG = [
+  ["Atendente de voz"], ["pesqMeta", "Pesquisa mínima (%)"], ["pesqValor", "Valor da pesquisa (R$)"], ["nsValor", "Valor do NS (R$)"], ["regua", "Régua do NS: pontos abaixo da meta que ainda pagam"],
+  ["Descontos e presença"], ["desconto", "Desconto por falta, advertência ou erro (R$)"], ["diasMin", "Dias mínimos no mês para receber"], ["diasAusencia", "Dias seguidos em branco que contam como férias/afastamento"],
+  ["Supervisores"], ["supValor", "Valor por operação (R$)"], ["supErroValor", "Desconto por erro (R$)"], ["supErroTeto", "Limite do desconto de erros (R$)"]
+];
+$("btn-config").onclick = () => {
+  $("cfg-campos").innerHTML = CAMPOS_CFG.map(([k, t]) => t ? `<label for="cfg-${k}">${t}</label><input type="number" step="any" id="cfg-${k}" value="${V()[k]}" ${M.fechado ? "disabled" : ""}>` : `<h4>${k}</h4>`).join("");
+  $("dlg-config").showModal();
+};
+$("cfg-salvar").onclick = () => { if (M.fechado) return $("dlg-config").close(); CAMPOS_CFG.forEach(([k, t]) => { if (t) cfg.valores[k] = num($("cfg-" + k).value); }); salvarTudo(); $("dlg-config").close(); render(); toast("Regras salvas."); };
+
+// =====================================================================
+// Exportar Excel
+// =====================================================================
+$("btn-excel").onclick = () => {
+  const base = montar(), wb = XLSX.utils.book_new();
+  const at = base.lista.map(x => { const c = calcularAtendente(x); return {
+    "Atendente":nomeExibido(x.p), "Nome no ponto":x.p.nome, "Operação":x.p.op, "Canal":x.canal, "Dias no mês":x.contados, "Recebe (dias)":c.elegivel ? "Sim" : "Não",
+    "Pesquisa %":x.i ? x.i.pesq : "", "Pilar 1":c.p1, "Pilar 2":c.p2, "Faltas":x.faltas, "Advertências":num(x.e.adv), "Erros":num(x.e.erros), "Suspensão":x.e.susp ? "Sim" : "Não",
+    "Descontos":c.desc, "Total":c.total, "Detalhe":c.linhas.map(([t, v]) => `${t}: ${brl(v)}`).join(" | ") }; });
+  const sp = calcularSupervisores(base).flatMap(s => s.rows.map(r => ({ "Supervisor":nomeExibido(s.s), "Operação":r.op, "NS %":r.ns.real, "Meta %":r.ns.meta, "Bruto NS":r.ns.valor,
+    "Head count":r.hc, "Desligamentos":r.desl, "Desc. turnover":r.turn, "Erros":r.erros, "Desc. erros":r.err, "Líquido op.":r.liq, "Total do supervisor (média)":s.total })));
+  const ops = opsAtivas(base).map(op => { const r = reguaNS(op, 100); return { "Operação":op, "Meta NS %":r.meta, "NS atingido %":r.real, "% pago":r.pct }; });
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(at.length ? at : [{ Info:"Sem atendentes" }]), "Atendentes");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sp.length ? sp : [{ Info:"Sem supervisores" }]), "Supervisores");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ops.length ? ops : [{ Info:"Sem operações" }]), "Operações");
+  XLSX.writeFile(wb, `Bonus_${M.mes}.xlsx`);
+};
+
+// =====================================================================
+// Início
+// =====================================================================
+function abrirMes(m) { M = Armazem.lerMes(m); passo = Object.keys(M.arquivos).length === 3 ? 5 : 1; render(); }
+(function () {
+  const h = new Date(); h.setMonth(h.getMonth() - 1);
+  const m = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, "0")}`;
+  $("mes").value = m;
+  $("mes").addEventListener("change", e => { if (e.target.value) abrirMes(e.target.value); });
+  abrirMes(m);
+})();
+</script>
+</body>
+</html>
