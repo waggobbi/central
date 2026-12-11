@@ -199,7 +199,7 @@
     </div>
     <div class="bloco">
       <h2>Atendentes sem pesquisa no 360 <span class="selo s-cinza" id="q-sem360"></span></h2>
-      <p class="dica">Normalmente são do canal digital ou ficaram sem login no 360. Marque o canal de cada um. Quem ficar como voz sem pesquisa não ganha o pilar da pesquisa.</p>
+      <p class="dica">Marque a situação de cada um. <b>Voz</b> sem pesquisa não ganha o pilar da pesquisa. <b>BKO</b>, <b>Afastado</b> e <b>Novo</b> ficam fora da apuração (sem meta). Digital e BKO ficam lembrados para os próximos meses; afastado e novo valem só para este mês. <b>Ocultar</b> some com a pessoa de todas as telas.</p>
       <div id="lista-sem360"></div>
     </div>
     <div class="bloco">
@@ -353,7 +353,8 @@ const CFG_PADRAO = {
   vinculos: {},        // nome no 360 (normalizado) -> nome no ponto (normalizado)
   ignorar360: [],      // nomes do 360 que não são atendentes (ex.: logins de supervisão)
   sociais: {},         // nome civil normalizado -> nome social
-  canais: {},          // nome no ponto normalizado -> "DIGITAL" (lembra para o próximo mês)
+  canais: {},          // nome no ponto normalizado -> "DIGITAL" ou "BKO" (lembra para o próximo mês)
+  ocultos: {},         // cadastros (nome|equipe) que não aparecem em nenhuma tela
   metas: {},           // operação -> meta NS
   supervisoresOp: {},  // operação -> [nomes normalizados dos supervisores]
   carteiras: {
@@ -531,6 +532,10 @@ const contarDias = dias => dias.filter(x => x === "X" || x === "L" || x === "Q")
 function nomeExibido(p) { return cfg.sociais[p.n] || p.nome; }
 function pessoaDe(id) { return M.pessoas[id] = M.pessoas[id] || { adv:0, erros:0, susp:false, faltas:null, canal:null, elegivel:null, digital:{} }; }
 
+const SEM_META = ["BKO", "AFASTADO", "NOVO"];
+const SITUACOES = [["VOZ", "Voz"], ["DIGITAL", "Digital"], ["BKO", "BKO"], ["AFASTADO", "Afastado"], ["NOVO", "Novo"]];
+const ROTULO_SIT = { VOZ:"Voz", DIGITAL:"Digital", BKO:"BKO · sem meta", AFASTADO:"Afastado · sem meta", NOVO:"Novo · sem meta" };
+
 function montar() {
   const atend = M.ponto.filter(p => !p.sup);
   const porNome = new Map(), repetido = new Set(), porId = new Map(atend.map(p => [p.id, p]));
@@ -543,17 +548,21 @@ function montar() {
     const alvo = (v && (porId.get(v) || (!repetido.has(v) && porNome.get(v)))) || (!repetido.has(i.n) && porNome.get(i.n));
     if (alvo && !ligado.has(alvo.id)) ligado.set(alvo.id, i); else soltos360.push(i);
   }
-  const lista = atend.map(p => {
+  const ocultos = cfg.ocultos || {};
+  const todos = atend.filter(p => !ocultos[p.id]).map(p => {
     const e = pessoaDe(p.id), i = ligado.get(p.id) || null;
     const dias = classificarDias(p, e);
     const contados = contarDias(dias);
     const canal = e.canal || cfg.canais[p.n] || "VOZ";
-    return { p, e, i, dias, longo:dias.longo, contados, canal, faltas: e.faltas ?? (M.faltas[p.n] || []).length };
+    return { p, e, i, dias, longo:dias.longo, contados, canal, semMeta:SEM_META.includes(canal), faltas: e.faltas ?? (M.faltas[p.n] || []).length };
   });
+  // lista = quem entra na apuração; fora = BKO, afastado ou novo (sem meta no mês).
+  const lista = todos.filter(x => !x.semMeta), fora = todos.filter(x => x.semMeta);
+  const ocultados = atend.filter(p => ocultos[p.id]);
   const sups = M.ponto.filter(p => p.sup);
   const presenca = {};
   sups.forEach(p => { const dias = classificarDias(p, pessoaDe(p.id)); presenca[p.id] = { dias, longo:dias.longo, contados:contarDias(dias) }; });
-  return { lista, soltos360, sups, presenca };
+  return { lista, fora, todos, ocultados, soltos360, sups, presenca };
 }
 
 // =====================================================================
@@ -660,7 +669,7 @@ function render() {
 
 function pendencias(base) {
   const nomes = base.soltos360.length;
-  const sem = base.lista.filter(x => !x.i && !x.e.canal && !cfg.canais[x.p.n]).length;
+  const sem = base.todos.filter(x => !x.i && !x.e.canal && !cfg.canais[x.p.n]).length;
   const dias = listaPresenca(base).filter(x => (x.longo && x.e.ausencia == null) || (x.contados < V().diasMin && x.e.elegivel == null)).length;
   return { nomes, sem, dias, total:nomes + sem + dias };
 }
@@ -712,18 +721,21 @@ function renderPendencias(base) {
       <button class="btn forte" data-vincular="${esc(i.n)}">Vincular</button><button class="btn" data-ignorar="${esc(i.n)}" title="Não é atendente (ex.: login de supervisão)">Não é atendente</button></div>`;
   }).join("") : `<div class="tudo-ok">${M.ind.length ? "Todos os nomes do 360 foram reconhecidos." : "Importe o 360 e a Jornada para conferir."}</div>`;
 
-  const sem = base.lista.filter(x => !x.i);
-  $("q-sem360").textContent = sem.length || "";
-  $("lista-sem360").innerHTML = sem.length ? sem.map(x => `<div class="pend"><div class="q"><b>${esc(nomeExibido(x.p))}</b><span class="sub">${esc(x.p.op)}</span></div>${segCanal(x)}</div>`).join("") : `<div class="tudo-ok">${M.ponto.length ? "Todos os atendentes têm pesquisa no 360." : "Importe a Jornada para conferir."}</div>`;
+  const sem = base.todos.filter(x => !x.i).sort((a, b) => nomeExibido(a.p).localeCompare(nomeExibido(b.p)));   // ordem fixa
+  $("q-sem360").textContent = sem.filter(x => !x.e.canal && !cfg.canais[x.p.n]).length || "";
+  $("lista-sem360").innerHTML = (sem.length ? sem.map(x => `<div class="pend"><div class="q"><b>${esc(nomeExibido(x.p))}</b><span class="sub">${esc(x.p.op)}${x.e.canal || cfg.canais[x.p.n] ? ` · <b>${ROTULO_SIT[x.canal]}</b>` : ""}</span></div>
+      <span class="acoes">${segCanal(x, true)}<button class="btn" data-ocultar="${esc(x.p.id)}" title="Some de todas as telas, neste e nos próximos meses">Ocultar</button></span></div>`).join("")
+    : `<div class="tudo-ok">${M.ponto.length ? "Todos os atendentes têm pesquisa no 360." : "Importe a Jornada para conferir."}</div>`)
+    + (base.ocultados.length ? `<details style="margin-top:.6rem"><summary class="link" style="cursor:pointer">${base.ocultados.length} atendente(s) ocultos</summary>${base.ocultados.map(p => `<div class="pend"><div class="q"><b>${esc(nomeExibido(p))}</b><span class="sub">${esc(p.op)}</span></div><button class="btn" data-mostrar="${esc(p.id)}">Mostrar de novo</button></div>`).join("")}</details>` : "");
 
   const poucos = listaPresenca(base).filter(x => x.longo || x.contados < V().diasMin || x.e.elegivel != null)
-    .sort((a, b) => ((b.longo && b.e.ausencia == null) - (a.longo && a.e.ausencia == null)) || a.contados - b.contados);
+    .sort((a, b) => nomeExibido(a.p).localeCompare(nomeExibido(b.p)));   // ordem fixa: a linha não pula de lugar depois do clique
   $("q-dias").textContent = poucos.length || "";
   $("lista-dias").innerHTML = poucos.length ? poucos.map(x => {
     const eleg = x.e.elegivel ?? (x.contados >= V().diasMin);
-    return `<div class="pend"><div class="q"><b>${esc(nomeExibido(x.p))}</b><span class="sub">${x.ehSup ? "Supervisão" : esc(x.p.op)} · <b>${x.contados} dias</b>${x.longo && x.e.ausencia == null ? ` · <span style="color:var(--rosa); font-weight:600">dias em branco sem motivo: é férias ou afastamento?</span>` : ""}${x.e.elegivel != null ? " · recebe/não recebe ajustado à mão" : ""}</span></div>
+    return `<div class="pend"><div class="q"><b>${esc(nomeExibido(x.p))}</b><span class="sub">${x.ehSup ? "Supervisão" : esc(x.p.op)} · <b>${x.contados} dias</b>${x.longo && x.e.ausencia == null ? ` · <span style="color:var(--rosa); font-weight:600">dias em amarelo sem motivo: foi férias ou afastamento?</span>` : ""}${x.e.elegivel != null ? " · recebe/não recebe ajustado à mão" : ""}</span></div>
       <span class="dias">${x.dias.map((d, k) => `<i class="${d}" title="Dia ${k + 1}${mot(x, k + 1)}"></i>`).join("")}</span>
-      ${x.longo ? `<span class="seg" title="Os dias em amarelo estão em branco no ponto e sem motivo no relatório de faltas"><button data-aus="${esc(x.p.id)}" data-v="1" class="${x.e.ausencia === true ? "on" : ""}">Férias / afast.</button><button data-aus="${esc(x.p.id)}" data-v="0" class="${x.e.ausencia === false ? "on" : ""}">Não era</button></span>` : ""}
+      ${x.longo ? `<span style="font-size:.75rem; color:var(--muted)">Dias em amarelo:</span><span class="seg" title="Dias em branco no ponto e sem motivo no relatório de faltas"><button data-aus="${esc(x.p.id)}" data-v="1" class="${x.e.ausencia === true ? "on" : ""}">Férias / afastamento</button><button data-aus="${esc(x.p.id)}" data-v="0" class="${x.e.ausencia === false ? "on" : ""}">Folga / trabalho</button></span>` : ""}
       <span class="seg"><button data-eleg="${esc(x.p.id)}" data-v="1" class="${eleg ? "on" : ""}">Recebe</button><button data-eleg="${esc(x.p.id)}" data-v="0" class="${!eleg ? "on" : ""}">Não recebe</button></span></div>`;
   }).join("") : `<div class="tudo-ok">${M.ponto.length ? `Todo mundo tem ${V().diasMin} dias ou mais.` : "Importe a Jornada para conferir."}</div>`;
 }
@@ -736,8 +748,22 @@ function listaPresenca(base) {
 
 function mot(x, d) { const m = ((M.motivos || {})[x.p.n] || {})[d]; return m ? " · " + m : ""; }
 
-function segCanal(x) {
-  return `<span class="seg"><button data-canal="${esc(x.p.id)}" data-v="VOZ" class="${x.canal === "VOZ" ? "on" : ""}">Voz</button><button data-canal="${esc(x.p.id)}" data-v="DIGITAL" class="${x.canal === "DIGITAL" ? "on dig" : ""}">Digital</button></span>`;
+// Voz / Digital / BKO / Afastado / Novo. "completo" mostra todas as opções; senão, só Voz e Digital e um menu com o resto.
+// Digital e BKO ficam lembrados para os próximos meses; afastado e novo valem só para o mês aberto.
+function mudarSituacao(id, v) {
+  const x = montar().todos.find(y => y.p.id === id); if (!x) return;
+  pessoaDe(id).canal = v;
+  if (v === "DIGITAL" || v === "BKO") cfg.canais[x.p.n] = v;
+  else if (v === "VOZ") delete cfg.canais[x.p.n];
+  salvarTudo(); render();
+}
+
+function segCanal(x, completo) {
+  const marcado = !!(x.e.canal || cfg.canais[x.p.n]) || !completo;
+  const ops = completo ? SITUACOES : SITUACOES.slice(0, 2);
+  const botoes = ops.map(([v, t]) => `<button data-canal="${esc(x.p.id)}" data-v="${v}" class="${marcado && x.canal === v ? "on" + (v === "DIGITAL" ? " dig" : "") : ""}">${t}</button>`).join("");
+  const menu = completo ? "" : `<select class="add-sel" data-canalsel="${esc(x.p.id)}" title="Sem meta neste mês"><option value="">Sem meta…</option>${SITUACOES.slice(2).map(([v, t]) => `<option value="${v}" ${x.canal === v ? "selected" : ""}>${t}</option>`).join("")}</select>`;
+  return `<span class="seg">${botoes}</span> ${menu}`;
 }
 
 function renderMetas(base) {
@@ -781,7 +807,7 @@ function filtroOps(sel, base) {
 }
 function filtrar(base, busca, op) {
   const b = norm(busca);
-  return base.lista.filter(x => (!op || x.p.op === op) && (!b || norm(nomeExibido(x.p)).includes(b) || x.p.n.includes(b)))
+  return base.lista.concat(base.fora).filter(x => (!op || x.p.op === op) && (!b || norm(nomeExibido(x.p)).includes(b) || x.p.n.includes(b)))
     .sort((a, c) => a.p.op.localeCompare(c.p.op) || nomeExibido(a.p).localeCompare(nomeExibido(c.p)));
 }
 
@@ -790,6 +816,8 @@ function renderLancamentos(base) {
   const lista = filtrar(base, $("busca-l").value, $("op-l").value);
   $("tb-lanc").innerHTML = lista.length ? lista.map(x => {
     const id = esc(x.p.id), carts = Object.keys(x.e.digital).filter(c => x.e.digital[c].on);
+    if (x.semMeta) return `<tr style="opacity:.6"><td class="e"><span class="nome">${esc(nomeExibido(x.p))}</span><span class="sub">${esc(x.p.op)}</span></td>
+      <td>${segCanal(x)}</td><td colspan="5" class="zero">${ROTULO_SIT[x.canal]}: fora da apuração deste mês</td></tr>`;
     return `<tr><td class="e"><span class="nome">${esc(nomeExibido(x.p))}</span><span class="sub">${esc(x.p.op)}</span></td>
       <td>${segCanal(x)}</td>
       <td><input class="curto" type="number" min="0" data-lanc="${id}" data-campo="faltas" value="${x.faltas}"></td>
@@ -826,7 +854,7 @@ function renderResultado(base) {
     <div class="kpi v"><span>Voz</span><b>${brl(tv)}</b><small>${calc.filter(y => y.x.canal === "VOZ").length} atendentes</small></div>
     <div class="kpi d"><span>Digital</span><b>${brl(td)}</b><small>${calc.filter(y => y.x.canal === "DIGITAL").length} atendentes</small></div>
     <div class="kpi s"><span>Supervisão</span><b>${brl(ts)}</b><small>${sups.length} supervisores</small></div>
-    <div class="kpi t"><span>Total do mês</span><b>${brl(tv + td + ts)}</b><small>${recebem} de ${calc.length} atendentes recebem</small></div>`;
+    <div class="kpi t"><span>Total do mês</span><b>${brl(tv + td + ts)}</b><small>${recebem} de ${calc.length} atendentes recebem${base.fora.length ? ` · ${base.fora.length} sem meta` : ""}</small></div>`;
 
   const b = norm($("busca-r").value), op = $("op-r").value;
   const lista = calc.filter(y => (!op || y.x.p.op === op) && (!b || norm(nomeExibido(y.x.p)).includes(b)) && (filtroR === "todos" || (filtroR === "recebe" ? y.c.total > 0 : y.c.total === 0)))
@@ -1002,11 +1030,10 @@ document.addEventListener("click", e => {
   }
   if (d.ignorar) { cfg.ignorar360.push(d.ignorar); salvarTudo(); render(); return; }
   if (d.canal) {
-    const base = montar(), x = base.lista.find(y => y.p.id === d.canal);
-    pessoaDe(d.canal).canal = d.v;
-    if (d.v === "DIGITAL") cfg.canais[x.p.n] = "DIGITAL"; else delete cfg.canais[x.p.n];
-    salvarTudo(); render(); return;
+    mudarSituacao(d.canal, d.v); return;
   }
+  if (d.ocultar) { (cfg.ocultos = cfg.ocultos || {})[d.ocultar] = true; salvarTudo(); render(); toast("Atendente oculto. Para trazer de volta, abra \"atendentes ocultos\" em Pendências."); return; }
+  if (d.mostrar) { delete (cfg.ocultos || {})[d.mostrar]; salvarTudo(); render(); return; }
   if (d.aus) { pessoaDe(d.aus).ausencia = d.v === "1"; salvarTudo(); render(); return; }
   if (d.eleg) { pessoaDe(d.eleg).elegivel = d.v === "1"; salvarTudo(); render(); return; }
   if (d.tirasup) { cfg.supervisoresOp[d.tirasup] = (cfg.supervisoresOp[d.tirasup] || []).filter(n => n !== d.n); salvarTudo(); render(); return; }
@@ -1021,6 +1048,7 @@ document.querySelector("main").addEventListener("change", e => {
   if (M.fechado) return;
   if (d.meta) cfg.metas[d.meta] = t.value;
   else if (d.ns) { M.ns[d.ns] = M.ns[d.ns] || {}; M.ns[d.ns][d.k] = t.value; }
+  else if (d.canalsel) { if (t.value) mudarSituacao(d.canalsel, t.value); return; }
   else if (d.addsup) { if (t.value) (cfg.supervisoresOp[d.addsup] = cfg.supervisoresOp[d.addsup] || []).push(t.value); }
   else if (d.cart) { const i = cfg.carteiras[d.cart].indicadores[+d.k]; if (d.campo === "tipo") [i.regra, i.formato] = t.value.split("|"); else i[d.campo] = t.value; }
   else if (d.lanc) { const p = pessoaDe(d.lanc); p[d.campo] = d.campo === "susp" ? t.checked : num(t.value); }
