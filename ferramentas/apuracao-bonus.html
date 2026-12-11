@@ -427,13 +427,15 @@ function lerJornada(linhas) {
 function lerFaltas(linhas) {
   const ci = linhas.findIndex(r => norm(r[0]) === "NOME" && norm(r[1]) === "DATA");
   if (ci < 0) throw new Error("Não achei as colunas Nome / Data. É o relatório de Faltas do Pontomais?");
+  const cObs = linhas[ci].map(norm).findIndex(h => h.startsWith("OBSERVA"));
   const out = {};
   for (const r of linhas.slice(ci + 1)) {
     const m = String(r[1]).match(/(\d{2})\/(\d{2})\/(\d{4})/);
     if (!m) continue;
+    if (cObs >= 0 && !norm(r[cObs]).includes("FALTA INJUSTIFICADA")) continue;
     const n = norm(r[0]); (out[n] = out[n] || []).push(+m[1]);
   }
-  return out;
+  return { faltas:out, temObs:cObs >= 0 };
 }
 
 document.querySelectorAll(".up input").forEach(inp => inp.addEventListener("change", async e => {
@@ -444,7 +446,9 @@ document.querySelectorAll(".up input").forEach(inp => inp.addEventListener("chan
   await new Promise(r => setTimeout(r, 30));
   try {
     if (tipo === "360") { M.ind = ler360(await lerPlanilha(arq, "Performance Geral")); M.arquivos["360"] = { nome:arq.name, qtd:M.ind.length }; }
-    if (tipo === "faltas") { M.faltas = lerFaltas(await lerPlanilha(arq)); M.arquivos.faltas = { nome:arq.name, qtd:Object.values(M.faltas).reduce((a, l) => a + l.length, 0) }; }
+    if (tipo === "faltas") {
+      const f = lerFaltas(await lerPlanilha(arq)); M.faltas = f.faltas;
+      if (!f.temObs) alert("Este relatório de faltas não tem a coluna Observação. Vou contar todas as linhas como falta. Para contar só \"Falta Injustificada\", exporte o relatório com a coluna Observação."); M.arquivos.faltas = { nome:arq.name, qtd:Object.values(M.faltas).reduce((a, l) => a + l.length, 0), semObs:!f.temObs }; }
     if (tipo === "jornada") {
       const j = lerJornada(await lerPlanilha(arq));
       if (j.mesRel && j.mesRel !== M.mes && !confirm(`Este relatório é de ${rotuloMes(j.mesRel)}, mas o mês aberto é ${rotuloMes(M.mes)}. Importar mesmo assim?`)) return;
@@ -480,12 +484,14 @@ function pessoaDe(id) { return M.pessoas[id] = M.pessoas[id] || { adv:0, erros:0
 
 function montar() {
   const atend = M.ponto.filter(p => !p.sup);
-  const porNome = new Map(); atend.forEach(p => { if (!porNome.has(p.n)) porNome.set(p.n, p); });
+  const porNome = new Map(), repetido = new Set(), porId = new Map(atend.map(p => [p.id, p]));
+  atend.forEach(p => { if (porNome.has(p.n)) repetido.add(p.n); else porNome.set(p.n, p); });
   const ligado = new Map(); // id ponto -> registro 360
   const soltos360 = [];
   for (const i of M.ind) {
     if (cfg.ignorar360.includes(i.n)) continue;
-    const alvo = porNome.get(i.n) || porNome.get(cfg.vinculos[i.n]);
+    const v = cfg.vinculos[i.n];
+    const alvo = (v && (porId.get(v) || (!repetido.has(v) && porNome.get(v)))) || (!repetido.has(i.n) && porNome.get(i.n));
     if (alvo && !ligado.has(alvo.id)) ligado.set(alvo.id, i); else soltos360.push(i);
   }
   const lista = atend.map(p => {
@@ -625,10 +631,10 @@ function renderPassos(base) {
 }
 
 function renderUploads() {
-  [["360", "up-360", "atendentes"], ["jornada", "up-jornada", "atendentes"], ["faltas", "up-faltas", "faltas"]].forEach(([k, id, pal]) => {
+  [["360", "up-360", "atendentes"], ["jornada", "up-jornada", "atendentes"], ["faltas", "up-faltas", "faltas injustificadas"]].forEach(([k, id, pal]) => {
     const a = M.arquivos[k], el = $(id);
     el.classList.toggle("ok", !!a);
-    el.querySelector(".st").textContent = a ? `✓ ${a.qtd} ${pal}${a.sup ? ` e ${a.sup} supervisores` : ""} · ${a.nome.slice(0, 40)}` : "Ainda não importado";
+    el.querySelector(".st").textContent = a ? `✓ ${a.qtd} ${a.semObs ? "faltas (sem coluna Observação: contei todas)" : pal}${a.sup ? ` e ${a.sup} supervisores` : ""} · ${a.nome.slice(0, 40)}` : "Ainda não importado";
   });
 }
 
@@ -651,7 +657,7 @@ function renderPendencias(base) {
   $("q-nomes").textContent = base.soltos360.length || "";
   $("lista-nomes").innerHTML = base.soltos360.length ? base.soltos360.map(i => {
     const sug = sugestao(i.n, livres);
-    const opts = livres.slice().sort((a, b) => a.n.localeCompare(b.n)).map(p => `<option value="${esc(p.n)}" ${sug && sug.id === p.id ? "selected" : ""}>${esc(nomeExibido(p))} · ${esc(p.op)}</option>`).join("");
+    const opts = livres.slice().sort((a, b) => a.n.localeCompare(b.n)).map(p => `<option value="${esc(p.id)}" ${sug && sug.id === p.id ? "selected" : ""}>${esc(nomeExibido(p))} · ${esc(p.equipe)}</option>`).join("");
     return `<div class="pend"><div class="q"><b>${esc(i.nome)}</b><span class="sub">No 360 · pesquisa ${i.pesq.toLocaleString("pt-BR")}%${sug ? " · sugestão marcada" : ""}</span></div>
       <select data-n360="${esc(i.n)}"><option value="">Quem é no ponto?</option>${opts}</select>
       <button class="btn forte" data-vincular="${esc(i.n)}">Vincular</button><button class="btn" data-ignorar="${esc(i.n)}" title="Não é atendente (ex.: login de supervisão)">Não é atendente</button></div>`;
