@@ -23,8 +23,14 @@ Formato do JSON (valores copiados do e-mail exatamente como aparecem, como texto
       {"titulo": "Digisac · Geral", ...}, {"titulo": "Digisac · Atendente: Gustavo", ...}
     ],
     "nps": [{"titulo": "SAC", "promotores": "365", "neutros": "181", "detratores": "421"}]
-  }
+  },
+  "divergencias_no_email": ["Visão Diária / Total de Chamadas"]   # opcional, ver abaixo
 }
+
+Se a conferência apontar uma soma que não bate, RELEIA o e-mail. Se o próprio e-mail
+vier com a soma errada (acontece), copie como está e liste a linha em
+"divergencias_no_email" como "<título da tabela> / <rótulo da linha>": essa linha deixa
+de bloquear a gravação.
 
 A gravação usa a chave pública do Hub. O "código do robô" (cabeçalho x-hub-robo) é
 colocado no pedido pelas configurações do ambiente do Claude, fora deste repositório.
@@ -57,6 +63,7 @@ def numero(v):
 
 def conferir(d):
     erros = []
+    aceitas = {str(x).strip().lower() for x in d.get("divergencias_no_email") or []}
     if d.get("operacao") not in OPERACOES:
         erros.append(f"operacao inválida: {d.get('operacao')!r}")
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(d.get("data_email", ""))):
@@ -78,6 +85,8 @@ def conferir(d):
         for l in linhas:
             if len(l) != len(cab):
                 erros.append(f"[{tit}] linha {l[0]!r} tem {len(l)} colunas, o cabeçalho tem {len(cab)}")
+                continue
+            if f"{tit} / {l[0]}".strip().lower() in aceitas:
                 continue
             if str(l[0]).strip().lower() in CONTAGENS and cab[-1].lower().startswith("tota"):
                 try:
@@ -105,6 +114,9 @@ def conferir(d):
 
 
 def enviar(corpo):
+    corpo = {k: v for k, v in corpo.items() if k != "divergencias_no_email"} | (
+        {"dados": corpo["dados"] | {"divergencias_no_email": corpo["divergencias_no_email"]}}
+        if corpo.get("divergencias_no_email") and "dados" in corpo else {})
     req = urllib.request.Request(
         URL, data=json.dumps({"p": corpo}).encode(), method="POST",
         headers={"apikey": CHAVE_PUBLICA, "Content-Type": "application/json"})
