@@ -1,4 +1,4 @@
-# Central operacional
+# Hub
 
 Painel pessoal com login (Supabase) publicado no GitHub Pages.
 

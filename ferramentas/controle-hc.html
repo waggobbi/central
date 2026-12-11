@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Controle de HC · Central Operacional</title>
+<title>Controle de HC · Hub</title>
 <link rel="icon" type="image/svg+xml" href="../favicon.svg">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../config.js"></script>
@@ -151,7 +151,7 @@
 <body>
 <header>
   <div>
-    <a href="../">← Central</a>
+    <a href="../">← Hub</a>
     <h1>Controle de HC · Sala 7</h1>
   </div>
   <div class="acoes">
@@ -628,7 +628,7 @@
     const { data, error } = await sb.from("hc_historico").select("*").order("em", { ascending:false }).limit(150);
     if (error) { lista.textContent = "Não consegui carregar o histórico."; return; }
     const reais = data.filter((h) => h.por !== "sistema");
-    if (!reais.length) { lista.textContent = "Nenhuma alteração feita ainda pela central."; return; }
+    if (!reais.length) { lista.textContent = "Nenhuma alteração feita ainda pelo Hub."; return; }
     lista.innerHTML = reais.map((h) => `<div class="mudanca">${h.operacao ? `<span class="tag-op">${esc(h.operacao)}</span> ` : ""}${esc(h.descricao)}
       <small>${quando(h.em)} · ${esc(h.por || "")}</small></div>`).join("");
   }

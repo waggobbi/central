@@ -1,4 +1,4 @@
-// Modo claro / escuro da Central.
+// Modo claro / escuro do Hub.
 // Vale para a página inicial e todas as ferramentas. A escolha fica salva neste navegador.
 (function () {
   var CHAVE = "central-tema";
