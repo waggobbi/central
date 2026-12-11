@@ -92,6 +92,10 @@
   .atalho .x { background:none; color:var(--rosa); font-size:.85rem; padding:0 .1rem; }
   .semana .quando .tag { margin-left:0; }
   .semana .quando { min-width:5.2rem; }
+  .hist-nav { display:flex; gap:.4rem; align-items:center; flex-wrap:wrap; margin-bottom:.6rem; }
+  .hist-nav input { width:auto; padding:.35rem .5rem; font-size:.88rem; border-radius:8px; border:1px solid var(--linha); background:var(--bg); color:var(--txt); font-family:inherit; }
+  .hist-nav .chip { padding:.3rem .6rem; }
+  .item .hora { font-size:.75rem; color:var(--muted); min-width:2.6rem; }
   .aviso-sql { background:#7f1d1d; color:#fff; padding:.8rem 1rem; border-radius:10px; margin-bottom:1rem; font-size:.9rem; }
   html[data-tema="claro"] .bloco, html[data-tema="claro"] .menu { box-shadow:0 1px 3px rgba(15,23,42,.08); border-color:#e2e8f0; }
   html[data-tema="claro"] .menu { box-shadow:0 12px 30px rgba(15,23,42,.18); }
@@ -171,6 +175,18 @@
           <div class="chips" id="chips-pessoas"></div>
           <ul class="lista" id="lista-deleg"></ul>
           <button class="link-mini" id="ver-concluidas" type="button"></button>
+        </section>
+
+        <!-- Histórico -->
+        <section class="bloco">
+          <h3>📜 Histórico <small>o que foi concluído em cada dia</small></h3>
+          <div class="hist-nav">
+            <button class="chip" id="hist-ant" type="button" title="Dia anterior">◀</button>
+            <input type="date" id="hist-dia">
+            <button class="chip" id="hist-prox" type="button" title="Próximo dia">▶</button>
+            <span class="vazio-txt" id="hist-titulo"></span>
+          </div>
+          <ul class="lista" id="lista-hist"></ul>
         </section>
       </div>
 
@@ -309,6 +325,7 @@
     if (document.activeElement !== $("notas")) $("notas").value = n.data ? n.data.texto : "";
     D = { tarefas: t.data, deleg: d.data, lembretes: l.data, atalhos: a.data };
     desenhar();
+    carregarHistorico();
   }
 
   function desenhar() { desenharTarefas(); desenharDeleg(); desenharLembretes(); desenharSemana(); desenharAtalhos(); }
@@ -499,6 +516,38 @@
     carregar();
   });
 
+  // ---------- Histórico (tarefas feitas e delegadas concluídas em um dia) ----------
+  async function carregarHistorico() {
+    const dia = $("hist-dia").value || maisDias(-1);
+    const [a, m, d] = dia.split("-").map(Number);
+    const ini = new Date(a, m - 1, d), fim = new Date(a, m - 1, d + 1);
+    $("hist-prox").disabled = dia >= hoje();
+    const t = dia === hoje() ? "hoje" : dia === maisDias(-1) ? "ontem" : "";
+    $("hist-titulo").textContent = t;
+    const [tf, dl] = await Promise.all([
+      sb.from("md_tarefas").select("titulo,feito_em").eq("feito", true).gte("feito_em", ini.toISOString()).lt("feito_em", fim.toISOString()),
+      sb.from("md_delegadas").select("titulo,pessoa,concluido_em").eq("status", "feito").gte("concluido_em", ini.toISOString()).lt("concluido_em", fim.toISOString()),
+    ]);
+    const ul = $("lista-hist"); ul.innerHTML = "";
+    if (tf.error || dl.error) { vazio(ul, "Não consegui carregar o histórico."); return; }
+    const itens = tf.data.map((x) => ({ em: x.feito_em, txt: x.titulo, tipo: "Tarefa" }))
+      .concat(dl.data.map((x) => ({ em: x.concluido_em, txt: x.titulo, tipo: x.pessoa })))
+      .sort((x, y) => x.em < y.em ? -1 : 1);
+    itens.forEach((i) => ul.append(el("li", { class: "item feito-hist" },
+      el("span", { class: "hora", text: new Date(i.em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) }),
+      el("span", { class: "txt" }, "✔ ", i.txt), el("span", { class: "tag", text: i.tipo }))));
+    if (!itens.length) vazio(ul, "Nada concluído neste dia.");
+  }
+  function mudarDiaHist(n) {
+    const [a, m, d] = ($("hist-dia").value || maisDias(-1)).split("-").map(Number);
+    const novo = iso(new Date(a, m - 1, d + n));
+    if (novo > hoje()) return;
+    $("hist-dia").value = novo; carregarHistorico();
+  }
+  $("hist-ant").addEventListener("click", () => mudarDiaHist(-1));
+  $("hist-prox").addEventListener("click", () => mudarDiaHist(1));
+  $("hist-dia").addEventListener("change", carregarHistorico);
+
   // ---------- Apagar (vale para todos) ----------
   async function apagar(tabela, id, pergunta) {
     if (!confirm(pergunta)) return;
@@ -516,6 +565,7 @@
     const d = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
     $("data-hoje").textContent = d.charAt(0).toUpperCase() + d.slice(1);
     $("lembrete-data").value = maisDias(1);
+    $("hist-dia").value = maisDias(-1); $("hist-dia").max = hoje();
     montarMenu();
     carregar();
   }
