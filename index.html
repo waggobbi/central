@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Central Operacional</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --txt:#e2e8f0; --muted:#94a3b8; --acc:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--txt); min-height:100vh; }
+  .hidden { display:none !important; }
+  /* Login */
+  #login { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:1rem; }
+  .box { background:var(--card); padding:2rem; border-radius:16px; width:100%; max-width:360px; box-shadow:0 10px 30px rgba(0,0,0,.3); }
+  .box h1 { margin:0 0 .25rem; font-size:1.4rem; }
+  .box p { margin:0 0 1.5rem; color:var(--muted); font-size:.9rem; }
+  label { display:block; font-size:.85rem; margin:.75rem 0 .3rem; color:var(--muted); }
+  input { width:100%; padding:.7rem; border-radius:8px; border:1px solid #334155; background:#0f172a; color:var(--txt); font-size:1rem; }
+  button { cursor:pointer; border:0; border-radius:8px; font-size:1rem; }
+  .primary { width:100%; margin-top:1.25rem; padding:.75rem; background:var(--acc); color:#0f172a; font-weight:600; }
+  .erro { color:#f87171; font-size:.85rem; min-height:1.2em; margin-top:.75rem; }
+  /* Painel */
+  header { display:flex; justify-content:space-between; align-items:center; padding:1rem 1.5rem; border-bottom:1px solid #1e293b; }
+  header h1 { margin:0; font-size:1.2rem; }
+  .sair { background:transparent; color:var(--muted); border:1px solid #334155; padding:.4rem .9rem; }
+  main { padding:1.5rem; max-width:1100px; margin:0 auto; }
+  .saudacao { color:var(--muted); margin:0 0 1.5rem; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:1rem; }
+  .card { background:var(--card); border-radius:14px; padding:1.25rem; text-decoration:none; color:var(--txt); border:1px solid transparent; transition:.15s; }
+  a.card:hover { border-color:var(--acc); transform:translateY(-2px); }
+  .card .icone { font-size:1.8rem; }
+  .card h2 { font-size:1.05rem; margin:.6rem 0 .3rem; }
+  .card p { margin:0; color:var(--muted); font-size:.85rem; }
+  .card.vazio { border:1px dashed #334155; background:transparent; }
+</style>
+</head>
+<body>
+
+<section id="login">
+  <form class="box" id="form-login">
+    <h1>Central Operacional</h1>
+    <p>Entre com seu e-mail e senha.</p>
+    <label for="email">E-mail</label>
+    <input id="email" type="email" autocomplete="username" required>
+    <label for="senha">Senha</label>
+    <input id="senha" type="password" autocomplete="current-password" required>
+    <button class="primary" type="submit">Entrar</button>
+    <div class="erro" id="erro"></div>
+  </form>
+</section>
+
+<section id="painel" class="hidden">
+  <header>
+    <h1>Central Operacional</h1>
+    <button class="sair" id="sair">Sair</button>
+  </header>
+  <main>
+    <p class="saudacao" id="saudacao"></p>
+    <div class="grid" id="ferramentas"></div>
+  </main>
+</section>
+
+<script>
+  // === Configuração do Supabase (preencher depois de criar a conta) ===
+  const SUPABASE_URL = "https://tqxjviarizmmdxuectqr.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_Fc9DnM2mfVCgVvEne6FVfw_ua4E22Lx";
+
+  // === Ferramentas do painel: para adicionar uma, basta incluir um item aqui ===
+  const FERRAMENTAS = [
+    // { icone: "📝", nome: "Anotações", descricao: "Notas rápidas do dia", link: "ferramentas/anotacoes.html" },
+  ];
+
+  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const $ = (id) => document.getElementById(id);
+
+  function saudacao() {
+    const h = new Date().getHours();
+    return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
+  }
+
+  function montarPainel(user) {
+    $("login").classList.add("hidden");
+    $("painel").classList.remove("hidden");
+    $("saudacao").textContent = `${saudacao()}, ${user.email}. Escolha uma ferramenta.`;
+    const grid = $("ferramentas");
+    grid.innerHTML = "";
+    for (const f of FERRAMENTAS) {
+      const a = document.createElement("a");
+      a.className = "card"; a.href = f.link;
+      a.innerHTML = `<div class="icone"></div><h2></h2><p></p>`;
+      a.querySelector(".icone").textContent = f.icone;
+      a.querySelector("h2").textContent = f.nome;
+      a.querySelector("p").textContent = f.descricao;
+      grid.appendChild(a);
+    }
+    const vazio = document.createElement("div");
+    vazio.className = "card vazio";
+    vazio.innerHTML = `<div class="icone">➕</div><h2>Nova ferramenta</h2><p>Em breve, as ferramentas que vamos criar aparecem aqui.</p>`;
+    grid.appendChild(vazio);
+  }
+
+  function mostrarLogin() {
+    $("painel").classList.add("hidden");
+    $("login").classList.remove("hidden");
+  }
+
+  $("form-login").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("erro").textContent = "";
+    const { data, error } = await sb.auth.signInWithPassword({
+      email: $("email").value.trim(), password: $("senha").value,
+    });
+    if (error) { $("erro").textContent = "E-mail ou senha incorretos."; return; }
+    montarPainel(data.user);
+  });
+
+  $("sair").addEventListener("click", async () => { await sb.auth.signOut(); mostrarLogin(); });
+
+  sb.auth.getSession().then(({ data }) => {
+    if (data.session) montarPainel(data.session.user); else mostrarLogin();
+  });
+</script>
+</body>
+</html>
