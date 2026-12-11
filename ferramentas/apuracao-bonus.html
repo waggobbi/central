@@ -107,6 +107,16 @@
   .ind input, .ind select { width:100%; }
   .ind.cab { font-size:.68rem; text-transform:uppercase; color:var(--muted); font-weight:600; }
   .x { color:var(--muted); padding:.2rem .45rem; } .x:hover { color:#f87171; }
+  /* Lançamentos */
+  input.num { width:3.6rem; text-align:center; padding:.35rem .3rem; }
+  select.sub-sel { display:block; border:0; background:transparent; color:var(--muted); font-size:.74rem; padding:0; margin-top:.1rem; max-width:100%; cursor:pointer; }
+  select.sub-sel:hover { color:var(--acc); }
+  select.sit { font-size:.8rem; font-weight:600; padding:.3rem .45rem; border-radius:999px; min-width:7.5rem; }
+  select.sit-VOZ { color:var(--acc); } select.sit-DIGITAL { color:var(--roxo); }
+  select.sit-BKO, select.sit-AFASTADO, select.sit-NOVO { color:var(--muted); }
+  .mini-btn { font-size:.78rem; padding:.3rem .6rem; margin-left:.3rem; }
+  tr.sem-meta td .nome { color:var(--muted); }
+  #tb-lanc td { padding-top:.35rem; padding-bottom:.35rem; }
   .link { color:var(--acc); font-size:.84rem; font-weight:600; padding:.25rem 0; }
 
   /* Resultado */
@@ -153,6 +163,9 @@
   html[data-tema="claro"] .dias i.Q { background:repeating-linear-gradient(45deg,#fbbf24 0 3px,#fef3c7 3px 6px); }
   html[data-tema="claro"] #carregando { background:rgba(241,245,249,.7); }
   html[data-tema="claro"] #toast { background:#fff; }
+  html[data-tema="claro"] select.sit-VOZ { color:var(--acc); } html[data-tema="claro"] select.sit-DIGITAL { color:var(--roxo); }
+  html[data-tema="claro"] select.sit-BKO, html[data-tema="claro"] select.sit-AFASTADO, html[data-tema="claro"] select.sit-NOVO { color:var(--muted); }
+  html[data-tema="claro"] select.sub-sel { background:transparent; color:var(--muted); }
 </style>
 <script src="../tema.js"></script>
 </head>
@@ -234,10 +247,10 @@
   <section data-passo="4" class="hidden">
     <div class="bloco">
       <h2>Atendentes</h2>
-      <p class="dica">As faltas vieram do Pontomais (dá para corrigir). Advertências, erros e suspensão são à mão. Para quem é digital, clique em <b>Indicadores</b>.</p>
+      <p class="dica">As faltas vieram do Pontomais (dá para corrigir). Advertências, erros e suspensão são à mão. No canal, BKO, Afastado e Novo ficam fora da apuração. Para quem é digital, clique em <b>Indicadores</b>. Se a operação tem sub-operações, clique no nome da operação embaixo da pessoa para escolher.</p>
       <div class="filtros"><input type="search" id="busca-l" placeholder="Buscar atendente..."><select id="op-l"></select></div>
       <div class="tabela"><table>
-        <thead><tr><th class="e">Atendente</th><th>Canal</th><th>Faltas</th><th>Advert.</th><th>Erros</th><th>Suspensão</th><th>Digital</th></tr></thead>
+        <thead><tr><th class="e">Atendente</th><th class="e">Canal</th><th>Faltas</th><th>Advert.</th><th>Erros</th><th>Suspensão</th></tr></thead>
         <tbody id="tb-lanc"></tbody>
       </table></div>
     </div>
@@ -838,18 +851,20 @@ function renderLancamentos(base) {
   const lista = filtrar(base, $("busca-l").value, $("op-l").value);
   $("tb-lanc").innerHTML = lista.length ? lista.map(x => {
     const id = esc(x.p.id), carts = Object.keys(x.e.digital).filter(c => x.e.digital[c].on);
-    if (x.semMeta) return `<tr style="opacity:.6"><td class="e"><span class="nome">${esc(nomeExibido(x.p))}</span><span class="sub">${esc(x.op)}</span></td>
-      <td>${segCanal(x)}</td><td colspan="5" class="zero">${ROTULO_SIT[x.canal]}: fora da apuração deste mês</td></tr>`;
     const subs = (cfg.subops || {})[x.p.op] || [];
-    const selSub = subs.length ? `<select class="add-sel" data-subpessoa="${id}" style="margin-top:.2rem"><option value="">${esc(x.p.op)}</option>${subs.map(sb => `<option value="${esc(sb)}" ${x.op === x.p.op + SEP_SUB + sb ? "selected" : ""}>↳ ${esc(sb)}</option>`).join("")}</select>` : `<span class="sub">${esc(x.op)}</span>`;
-    return `<tr><td class="e"><span class="nome">${esc(nomeExibido(x.p))}</span>${selSub}</td>
-      <td>${segCanal(x)}</td>
-      <td><input class="curto" type="number" min="0" data-lanc="${id}" data-campo="faltas" value="${x.faltas}"></td>
-      <td><input class="curto" type="number" min="0" data-lanc="${id}" data-campo="adv" value="${num(x.e.adv)}"></td>
-      <td><input class="curto" type="number" min="0" data-lanc="${id}" data-campo="erros" value="${num(x.e.erros)}"></td>
-      <td><input type="checkbox" data-lanc="${id}" data-campo="susp" ${x.e.susp ? "checked" : ""}></td>
-      <td>${x.canal === "DIGITAL" ? `<button class="btn" data-dig="${id}">Indicadores${carts.length ? ` (${carts.length})` : ""}</button>` : `<span class="zero">—</span>`}</td></tr>`;
-  }).join("") : `<tr><td colspan="7" class="zero">Nenhum atendente.</td></tr>`;
+    const linhaOp = subs.length
+      ? `<select class="sub-sel" data-subpessoa="${id}" title="Sub-operação"><option value="">${esc(x.p.op)}</option>${subs.map(sb => `<option value="${esc(sb)}" ${x.op === x.p.op + SEP_SUB + sb ? "selected" : ""}>${esc(x.p.op)} ↳ ${esc(sb)}</option>`).join("")}</select>`
+      : `<span class="sub">${esc(x.op)}</span>`;
+    const situacao = `<select class="sit sit-${x.canal}" data-canalsel="${id}">${SITUACOES.map(([v, t]) => `<option value="${v}" ${x.canal === v ? "selected" : ""}>${t}${SEM_META.includes(v) ? " (sem meta)" : ""}</option>`).join("")}</select>`
+      + (x.canal === "DIGITAL" ? ` <button class="btn mini-btn" data-dig="${id}">Indicadores${carts.length ? ` (${carts.length})` : ""}</button>` : "");
+    const nome = `<td class="e"><span class="nome">${esc(nomeExibido(x.p))}</span>${linhaOp}</td>`;
+    if (x.semMeta) return `<tr class="sem-meta">${nome}<td class="e">${situacao}</td><td colspan="4" class="zero">Fora da apuração deste mês</td></tr>`;
+    return `<tr>${nome}<td class="e">${situacao}</td>
+      <td><input class="num" type="number" min="0" data-lanc="${id}" data-campo="faltas" value="${x.faltas}"></td>
+      <td><input class="num" type="number" min="0" data-lanc="${id}" data-campo="adv" value="${num(x.e.adv)}"></td>
+      <td><input class="num" type="number" min="0" data-lanc="${id}" data-campo="erros" value="${num(x.e.erros)}"></td>
+      <td><input type="checkbox" data-lanc="${id}" data-campo="susp" ${x.e.susp ? "checked" : ""}></td></tr>`;
+  }).join("") : `<tr><td colspan="6" class="zero">Nenhum atendente.</td></tr>`;
 
   const linhas = [];
   calcularSupervisoresBase(base).forEach(({ s, ops }) => ops.forEach(op => {
