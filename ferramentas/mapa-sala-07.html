@@ -52,6 +52,20 @@
   .pa.achou { outline:3px solid #f97316; outline-offset:1px; animation:pulsa 1s ease-in-out 3; }
   .pa.apagada { opacity:.25; }
   .pa.salvando { opacity:.5; }
+  .pa .num.com-equipe { color:#fff; }
+  .equipes { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; margin-bottom:1rem; }
+  .chip { background:var(--card); color:var(--txt); border:1px solid #334155; border-radius:999px; padding:.35rem .8rem; font-size:.85rem; }
+  .chip i { display:inline-block; width:.7rem; height:.7rem; border-radius:50%; margin-right:.4rem; vertical-align:middle; }
+  .chip.ativo { border-color:var(--acc); background:#0c4a6e; }
+  .chip.gerenciar { border-style:dashed; color:var(--muted); }
+  select { width:100%; padding:.5rem .7rem; border-radius:8px; border:1px solid #334155; background:#0f172a; color:var(--txt); font-size:.95rem; margin-top:.25rem; }
+  dialog label { display:block; font-size:.8rem; color:var(--muted); margin-top:.6rem; }
+  .eq-linha { display:flex; gap:.4rem; align-items:center; margin-bottom:.45rem; }
+  .eq-linha input[type=text] { flex:1; min-width:0; text-transform:none; width:auto; }
+  #dlg-equipes { width:min(94vw,460px); }
+  .eq-linha input[type=color] { flex:none; width:2.4rem; height:2.2rem; border:1px solid #334155; border-radius:8px; background:none; padding:2px; cursor:pointer; }
+  .eq-linha button { flex:none; }
+  .eq-linha .remover { background:transparent; color:#f87171; border:1px solid #334155; padding:.4rem .6rem; }
   @keyframes pulsa { 50% { outline-color:transparent; } }
 
   /* ---- Caixa de edição ---- */
@@ -107,6 +121,7 @@
     <div class="tile"><b id="n-total">–</b><span>Total de PAs</span></div>
     <div class="tile"><span id="ultima">Clique numa PA para editar.</span></div>
   </div>
+  <div class="equipes" id="equipes"></div>
   <div class="rolagem"><div class="sala" id="sala"></div></div>
 </main>
 
@@ -115,6 +130,8 @@
     <h2 id="ed-titulo"></h2>
     <p id="ed-info"></p>
     <input type="text" id="ed-nome" placeholder="Nome do(a) colaborador(a)" maxlength="40" autocomplete="off">
+    <label for="ed-equipe" id="ed-equipe-rotulo">Equipe</label>
+    <select id="ed-equipe"></select>
     <div class="rapidos" id="ed-rapidos">
       <button type="button" class="b-disp" data-valor="DISPONÍVEL">Disponível</button>
       <button type="button" class="b-vago" data-valor="VAGO">Vago</button>
@@ -125,6 +142,19 @@
     </div>
     <div class="erro" id="ed-erro"></div>
   </form>
+</dialog>
+
+<dialog id="dlg-equipes">
+  <h2>Equipes</h2>
+  <p>Mude o nome ou a cor e clique em Salvar. Apagar uma equipe deixa as PAs dela sem equipe.</p>
+  <div id="lista-equipes"></div>
+  <div class="eq-linha">
+    <input type="text" id="nova-equipe" placeholder="Nova equipe" maxlength="30">
+    <input type="color" id="nova-cor" value="#2563eb">
+    <button type="button" class="btn" id="add-equipe">Adicionar</button>
+  </div>
+  <div class="linha"><button type="button" class="salvar" id="fechar-equipes">Fechar</button></div>
+  <div class="erro" id="eq-erro"></div>
 </dialog>
 
 <aside id="historico" class="hidden">
@@ -171,6 +201,9 @@
 
   let posicoes = {};   // id -> { ocupante, atualizado_em, atualizado_por }
   let editando = null; // id em edição
+  let equipes = [];    // [{ id, nome, cor }]
+  let filtroEquipe = null;
+  const equipe = (id) => equipes.find((e) => e.id === id);
 
   const situacao = (v) => v === "VAGO" ? "vago" : v === "DISPONÍVEL" ? "disp" : "ocup";
   const rotulo = (id) => id.startsWith("S") ? "Supervisão" : "PA " + id;
@@ -191,7 +224,12 @@
         el.dataset.id = e.id;
         el.title = p ? `${rotulo(e.id)}: ${valor}\nAlterado em ${quando(p.atualizado_em)}${p.atualizado_por ? " por " + p.atualizado_por : ""}` : "";
         el.innerHTML = e.tipo === "pa" ? `<span class="num"></span><span class="nome"></span>` : `<span class="nome"></span>`;
-        if (e.tipo === "pa") el.querySelector(".num").textContent = e.id;
+        if (e.tipo === "pa") {
+          const num = el.querySelector(".num");
+          num.textContent = e.id;
+          const eq = p && equipe(p.equipe_id);
+          if (eq) { num.style.background = eq.cor; num.classList.add("com-equipe"); el.title += `\nEquipe: ${eq.nome}`; }
+        }
         el.querySelector(".nome").textContent = valor;
         el.addEventListener("click", () => abrirEditor(e.id));
       } else {
@@ -201,7 +239,31 @@
       sala.appendChild(el);
     }
     contar();
+    desenharEquipes();
     aplicarBusca();
+  }
+
+  function desenharEquipes() {
+    const box = $("equipes");
+    box.innerHTML = "";
+    const pas = Object.values(posicoes);
+    const chip = (texto, cor, qtd, ativo, acao, extra = "") => {
+      const b = document.createElement("button");
+      b.className = "chip " + extra + (ativo ? " ativo" : "");
+      if (cor) { const i = document.createElement("i"); i.style.background = cor; b.appendChild(i); }
+      b.append(texto + (qtd !== null ? ` (${qtd})` : ""));
+      b.addEventListener("click", acao);
+      box.appendChild(b);
+    };
+    for (const eq of equipes) {
+      const qtd = pas.filter((p) => p.equipe_id === eq.id).length;
+      chip(eq.nome, eq.cor, qtd, filtroEquipe === eq.id, () => { filtroEquipe = filtroEquipe === eq.id ? null : eq.id; desenharEquipes(); aplicarBusca(); });
+    }
+    if (equipes.length) {
+      const sem = pas.filter((p) => !p.id.startsWith("S") && situacao(p.ocupante) === "ocup" && !p.equipe_id).length;
+      chip("Sem equipe", "#cbd5e1", sem, filtroEquipe === 0, () => { filtroEquipe = filtroEquipe === 0 ? null : 0; desenharEquipes(); aplicarBusca(); });
+    }
+    chip(equipes.length ? "Editar equipes" : "+ Cadastrar equipes", null, null, false, abrirEquipes, "gerenciar no-print");
   }
 
   function contar() {
@@ -220,9 +282,13 @@
     let primeira = null;
     document.querySelectorAll(".pa").forEach((el) => {
       const p = posicoes[el.dataset.id];
-      const bate = termo && p && (normalizar(p.ocupante).includes(termo) || el.dataset.id === termo);
-      el.classList.toggle("achou", !!bate);
-      el.classList.toggle("apagada", !!termo && !bate);
+      const porTermo = termo && p && (normalizar(p.ocupante).includes(termo) || el.dataset.id === termo);
+      const porEquipe = filtroEquipe !== null && p && !el.dataset.id.startsWith("S") &&
+        (filtroEquipe === 0 ? situacao(p.ocupante) === "ocup" && !p.equipe_id : p.equipe_id === filtroEquipe);
+      const filtrando = !!termo || filtroEquipe !== null;
+      const bate = (!termo || porTermo) && (filtroEquipe === null || porEquipe) && filtrando;
+      el.classList.toggle("achou", !!bate && !!termo);
+      el.classList.toggle("apagada", filtrando && !bate);
       if (bate && !primeira) primeira = el;
     });
     if (primeira) primeira.scrollIntoView({ block:"nearest", inline:"center", behavior:"smooth" });
@@ -239,6 +305,13 @@
     const valor = p.ocupante;
     $("ed-nome").value = valor === "VAGO" || valor === "DISPONÍVEL" ? "" : valor;
     $("ed-rapidos").classList.toggle("hidden", id.startsWith("S"));
+    const sel = $("ed-equipe");
+    sel.innerHTML = `<option value="">Sem equipe</option>`;
+    for (const eq of equipes) sel.add(new Option(eq.nome, eq.id));
+    sel.value = p.equipe_id ?? "";
+    const mostrarEquipe = !id.startsWith("S") && equipes.length > 0;
+    sel.classList.toggle("hidden", !mostrarEquipe);
+    $("ed-equipe-rotulo").classList.toggle("hidden", !mostrarEquipe);
     $("ed-erro").textContent = "";
     $("editor").showModal();
     $("ed-nome").focus();
@@ -248,9 +321,11 @@
     valor = valor.trim().toUpperCase().replace(/\s+/g, " ");
     if (!valor) { $("ed-erro").textContent = "Digite um nome ou escolha Disponível / Vago."; return; }
     const id = editando;
-    if (valor === posicoes[id].ocupante) { $("editor").close(); return; }
+    // PA disponível ou vaga não tem equipe.
+    const equipeId = valor === "VAGO" || valor === "DISPONÍVEL" || id.startsWith("S") ? null : (Number($("ed-equipe").value) || null);
+    if (valor === posicoes[id].ocupante && equipeId === (posicoes[id].equipe_id ?? null)) { $("editor").close(); return; }
     $("ed-erro").textContent = "Salvando…";
-    const { data, error } = await sb.from("sala07_posicoes").update({ ocupante: valor }).eq("id", id).select().single();
+    const { data, error } = await sb.from("sala07_posicoes").update({ ocupante: valor, equipe_id: equipeId }).eq("id", id).select().single();
     if (error) { $("ed-erro").textContent = "Não consegui salvar. Tente de novo."; console.error(error); return; }
     posicoes[id] = data;
     $("editor").close();
@@ -284,6 +359,52 @@
   $("abrir-historico").addEventListener("click", abrirHistorico);
   $("fechar-historico").addEventListener("click", () => $("historico").classList.add("hidden"));
 
+  // ---------- Equipes ----------
+  const PALETA = ["#2563eb","#db2777","#16a34a","#ea580c","#7c3aed","#0891b2","#ca8a04","#dc2626","#4f46e5","#0d9488"];
+  function abrirEquipes() {
+    $("nova-cor").value = PALETA.find((c) => !equipes.some((e) => e.cor === c)) || "#64748b";
+    listarEquipes(); $("eq-erro").textContent = ""; $("dlg-equipes").showModal(); }
+
+  function listarEquipes() {
+    const box = $("lista-equipes");
+    box.innerHTML = equipes.length ? "" : "<p>Nenhuma equipe ainda.</p>";
+    for (const eq of equipes) {
+      const linha = document.createElement("div");
+      linha.className = "eq-linha";
+      linha.innerHTML = `<input type="text" maxlength="30"><input type="color"><button type="button" class="btn">Salvar</button><button type="button" class="remover" title="Apagar">✕</button>`;
+      const [nome, cor] = linha.querySelectorAll("input");
+      nome.value = eq.nome; cor.value = eq.cor;
+      const [bSalvar, bApagar] = linha.querySelectorAll("button");
+      bSalvar.addEventListener("click", () => gravarEquipe(sb.from("sala07_equipes").update({ nome: nome.value.trim(), cor: cor.value }).eq("id", eq.id)));
+      bApagar.addEventListener("click", () => {
+        const qtd = Object.values(posicoes).filter((p) => p.equipe_id === eq.id).length;
+        if (qtd && !linha.dataset.confirmar) { linha.dataset.confirmar = 1; bApagar.textContent = `Apagar? ${qtd} PA(s) ficam sem equipe`; return; }
+        gravarEquipe(sb.from("sala07_equipes").delete().eq("id", eq.id));
+      });
+      box.appendChild(linha);
+    }
+  }
+
+  async function gravarEquipe(consulta) {
+    $("eq-erro").textContent = "Salvando…";
+    const { error } = await consulta;
+    if (error) { $("eq-erro").textContent = error.code === "23505" ? "Já existe uma equipe com esse nome." : "Não consegui salvar."; console.error(error); return; }
+    $("eq-erro").textContent = "";
+    await carregar();
+    listarEquipes();
+  }
+
+  $("add-equipe").addEventListener("click", () => {
+    const nome = $("nova-equipe").value.trim();
+    if (!nome) { $("eq-erro").textContent = "Digite o nome da equipe."; return; }
+    $("nova-equipe").value = "";
+    const cor = $("nova-cor").value;
+    gravarEquipe(sb.from("sala07_equipes").insert({ nome, cor })).then(() => {
+      $("nova-cor").value = PALETA.find((c) => !equipes.some((e) => e.cor === c)) || "#64748b";
+    });
+  });
+  $("fechar-equipes").addEventListener("click", () => $("dlg-equipes").close());
+
   // ---------- Carregar ----------
   function avisar(texto) { $("aviso").textContent = texto; $("aviso").classList.remove("hidden"); }
 
@@ -293,6 +414,8 @@
     if (!data.length) { avisar("Você não tem acesso a esta ferramenta."); return; }
     $("aviso").classList.add("hidden");
     posicoes = Object.fromEntries(data.map((p) => [p.id, p]));
+    const eqs = await sb.from("sala07_equipes").select("*").order("nome");
+    equipes = eqs.error ? [] : eqs.data;
     desenhar();
   }
 
@@ -301,7 +424,7 @@
     carregar();
   });
   // Recarrega quando você volta para a aba, para ver mudanças de outras pessoas.
-  window.addEventListener("focus", () => { if (!$("editor").open) carregar(); });
+  window.addEventListener("focus", () => { if (!$("editor").open && !$("dlg-equipes").open) carregar(); });
 </script>
 </body>
 </html>
