@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controle de HC · Central Operacional</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../config.js"></script>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --card2:#273449; --linha:#334155; --txt:#e2e8f0; --muted:#94a3b8; --acc:#38bdf8;
+          --rosa:#f472b6; --rosa-bg:#3b1530; --ambar:#fbbf24; --ambar-bg:#3a2a0b; --verde:#4ade80; --verde-bg:#0f2e1c; --roxo:#a5b4fc; --roxo-bg:#1e1b4b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--txt); }
+  .hidden { display:none !important; }
+  header { display:flex; gap:1rem; justify-content:space-between; align-items:center; padding:1rem 1.5rem; border-bottom:1px solid #1e293b; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:1.2rem; }
+  header a { color:var(--muted); text-decoration:none; font-size:.9rem; }
+  header a:hover { color:var(--acc); }
+  .acoes { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
+  button { cursor:pointer; border:0; border-radius:8px; font-size:.9rem; font-family:inherit; color:inherit; background:none; }
+  .btn { background:transparent; color:var(--txt); border:1px solid var(--linha); padding:.45rem .9rem; }
+  .btn:hover { border-color:var(--acc); }
+  .btn.forte { background:var(--acc); color:#0f172a; border-color:var(--acc); font-weight:600; }
+  input[type=search], input[type=text], input[type=number], select {
+    padding:.55rem .7rem; border-radius:8px; border:1px solid var(--linha); background:#0f172a; color:var(--txt); font-size:.95rem; font-family:inherit; }
+  main { padding:1rem 1.5rem 2rem; max-width:1300px; margin:0 auto; }
+  .aviso { background:#7f1d1d; padding:.8rem 1rem; border-radius:10px; margin-bottom:1rem; }
+
+  /* Indicadores */
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:.75rem; margin-bottom:1rem; }
+  .kpi { background:var(--card); border-radius:12px; padding:.8rem 1rem; border-left:4px solid var(--linha); }
+  .kpi span { color:var(--muted); font-size:.75rem; text-transform:uppercase; letter-spacing:.05em; font-weight:600; }
+  .kpi b { display:block; font-size:1.9rem; margin:.15rem 0; }
+  .kpi small { color:var(--muted); font-size:.78rem; }
+  .kpi.destaque { box-shadow:0 0 0 2px rgba(244,114,182,.35); }
+  .kpi.destaque b { color:var(--rosa); }
+
+  /* Painel resumo */
+  .painel { background:var(--card); border-radius:14px; margin-bottom:1rem; overflow:hidden; }
+  .painel-topo { display:flex; justify-content:space-between; align-items:center; padding:.75rem 1rem; border-bottom:1px solid var(--linha); gap:.5rem; }
+  .painel-topo h2 { margin:0; font-size:1rem; }
+  .painel-corpo { display:grid; grid-template-columns:5fr 7fr; gap:1.25rem; padding:1rem; }
+  @media (max-width:900px) { .painel-corpo { grid-template-columns:1fr; } }
+  h3 { margin:0 0 .6rem; font-size:.8rem; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); display:flex; justify-content:space-between; align-items:center; gap:.5rem; }
+  .selo { display:inline-block; padding:.1rem .55rem; border-radius:999px; font-size:.72rem; font-weight:700; text-transform:none; letter-spacing:0; white-space:nowrap; }
+  .s-rosa { background:var(--rosa-bg); color:var(--rosa); } .s-ambar { background:var(--ambar-bg); color:var(--ambar); }
+  .s-verde { background:var(--verde-bg); color:var(--verde); } .s-roxo { background:var(--roxo-bg); color:var(--roxo); }
+  .s-cinza { background:var(--card2); color:var(--muted); }
+  .alertas { display:flex; flex-direction:column; gap:.5rem; }
+  .alerta { display:flex; justify-content:space-between; align-items:center; gap:.6rem; padding:.6rem .75rem; border-radius:10px; background:var(--rosa-bg); border:1px solid rgba(244,114,182,.3); }
+  .alerta.deficit { background:var(--ambar-bg); border-color:rgba(251,191,36,.3); }
+  .alerta p { margin:.2rem 0 0; font-size:.85rem; font-weight:600; }
+  .alerta small { color:var(--muted); font-size:.75rem; }
+  .tag-op { background:var(--bg); color:var(--txt); font-size:.68rem; font-weight:700; padding:.1rem .45rem; border-radius:5px; text-transform:uppercase; }
+  .mini { padding:.35rem .65rem; font-size:.78rem; font-weight:600; border-radius:7px; white-space:nowrap; }
+  .mini.rosa { background:var(--rosa); color:#1f0614; } .mini.azul { background:var(--acc); color:#0f172a; }
+  .mini.verde { background:#16a34a; color:#fff; } .mini.contorno { border:1px solid var(--rosa); color:var(--rosa); }
+  .tudo-ok { padding:1.2rem; text-align:center; border-radius:10px; background:var(--verde-bg); color:var(--verde); font-size:.9rem; }
+  .tabela { overflow-x:auto; border-radius:10px; border:1px solid var(--linha); }
+  table { width:100%; border-collapse:collapse; font-size:.85rem; }
+  th, td { padding:.5rem .6rem; text-align:center; border-bottom:1px solid var(--linha); }
+  th { font-size:.7rem; text-transform:uppercase; color:var(--muted); background:var(--card2); }
+  th:first-child, td:first-child { text-align:left; } th:last-child, td:last-child { text-align:right; }
+  tfoot td { font-weight:700; background:var(--card2); border-bottom:0; }
+  .falta { color:var(--rosa); font-weight:800; } .zero { color:#475569; }
+
+  /* Filtros */
+  .filtros { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; margin-bottom:1rem; }
+  .filtros input[type=search] { flex:1; min-width:220px; max-width:420px; }
+  .chip { background:var(--card); color:var(--txt); border:1px solid var(--linha); border-radius:999px; padding:.35rem .8rem; font-size:.85rem; }
+  .chip.ativo { border-color:var(--acc); background:#0c4a6e; }
+
+  /* Cartões de operação */
+  .grade { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:1rem; align-items:start; }
+  .op { background:var(--card); border-radius:14px; overflow:hidden; display:flex; flex-direction:column; }
+  .op-topo { padding:.85rem 1rem; background:var(--card2); }
+  .op-topo .t { display:flex; justify-content:space-between; align-items:flex-start; gap:.5rem; }
+  .op-topo h4 { margin:0; font-size:1.05rem; }
+  .op-topo .selos { display:flex; gap:.35rem; flex-wrap:wrap; margin-top:.45rem; }
+  .engrenagem { color:var(--muted); padding:.2rem .4rem; font-size:1rem; }
+  .engrenagem:hover { color:var(--acc); }
+  .barra { height:6px; border-radius:99px; background:var(--bg); margin-top:.7rem; overflow:hidden; }
+  .barra div { height:100%; border-radius:99px; }
+  .op-aviso { display:flex; justify-content:space-between; align-items:center; gap:.5rem; padding:.5rem 1rem; background:var(--rosa-bg); color:var(--rosa); font-size:.8rem; font-weight:600; }
+  .op-corpo { padding:.75rem 1rem; display:flex; flex-direction:column; gap:.5rem; }
+  .vaga { border-radius:10px; padding:.55rem .65rem; background:var(--rosa-bg); border:1px solid rgba(244,114,182,.35); }
+  .vaga.aberta { background:var(--ambar-bg); border-color:rgba(251,191,36,.35); }
+  .vaga .linha1 { display:flex; justify-content:space-between; gap:.5rem; align-items:flex-start; }
+  .vaga p { margin:.25rem 0 0; font-weight:700; font-size:.85rem; word-break:break-word; }
+  .vaga .linha2 { display:flex; justify-content:space-between; gap:.4rem; margin-top:.5rem; padding-top:.45rem; border-top:1px solid rgba(255,255,255,.06); flex-wrap:wrap; }
+  .pessoa { display:flex; justify-content:space-between; align-items:center; gap:.5rem; padding:.35rem .25rem; border-bottom:1px solid var(--linha); font-size:.85rem; }
+  .pessoa:last-child { border-bottom:0; }
+  .pessoa .n { color:#64748b; font-size:.75rem; width:1.6rem; text-align:right; flex:none; font-weight:700; }
+  .pessoa .nome { flex:1; min-width:0; }
+  .pessoa .nome div { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600; }
+  .icones { display:flex; gap:.1rem; flex:none; }
+  .icones button { color:#64748b; padding:.15rem .35rem; font-size:.85rem; border-radius:6px; }
+  .icones button:hover { color:var(--txt); background:var(--bg); }
+  .icones button.perigo:hover { color:#f87171; }
+  @media (hover:hover) { .pessoa .icones { opacity:0; } .pessoa:hover .icones { opacity:1; } }
+  .obs { display:inline-block; font-size:.66rem; font-weight:700; padding:.05rem .4rem; border-radius:4px; margin-top:.15rem; text-transform:uppercase; }
+  .vazio { color:var(--muted); text-align:center; font-style:italic; font-size:.85rem; padding:.75rem; }
+  .op-rodape { display:grid; grid-template-columns:1fr 1fr; gap:.5rem; padding:.75rem 1rem; border-top:1px solid var(--linha); margin-top:auto; }
+  .op-rodape button { padding:.5rem; font-size:.82rem; font-weight:600; border-radius:9px; background:var(--card2); }
+  .op-rodape button:hover { background:#334155; }
+  .op-rodape button.v { color:var(--rosa); }
+  .sem-resultado { grid-column:1/-1; background:var(--card); border-radius:14px; padding:2rem; text-align:center; color:var(--muted); }
+
+  /* Caixas de diálogo */
+  dialog { border:0; border-radius:14px; background:var(--card); color:var(--txt); padding:1.25rem; width:min(94vw,420px); }
+  dialog::backdrop { background:rgba(0,0,0,.6); }
+  dialog h2 { margin:0 0 .75rem; font-size:1.1rem; }
+  dialog label { display:block; font-size:.78rem; color:var(--muted); margin:.75rem 0 .3rem; text-transform:uppercase; letter-spacing:.04em; font-weight:600; }
+  dialog input[type=text], dialog input[type=number], dialog select { width:100%; }
+  dialog input.maiusc { text-transform:uppercase; }
+  .tipo { display:grid; grid-template-columns:1fr 1fr; gap:.5rem; }
+  .tipo label { margin:0; text-transform:none; letter-spacing:0; font-size:.9rem; font-weight:600; color:var(--txt);
+                border:2px solid var(--linha); border-radius:10px; padding:.55rem; text-align:center; cursor:pointer; }
+  .tipo input { display:none; }
+  .tipo label:has(input:checked) { border-color:var(--acc); background:#0c4a6e; }
+  .tipo label.v:has(input:checked) { border-color:var(--rosa); background:var(--rosa-bg); }
+  .caixa-rh { display:flex; justify-content:space-between; align-items:center; gap:.75rem; margin-top:.75rem; padding:.65rem .75rem; border-radius:10px; background:var(--rosa-bg); font-size:.85rem; cursor:pointer;
+               text-transform:none; letter-spacing:0; color:var(--txt); }
+  .caixa-rh input { width:1.2rem; height:1.2rem; accent-color:var(--rosa); }
+  .atalhos { display:flex; gap:.35rem; flex-wrap:wrap; margin-top:.4rem; }
+  .atalhos button { font-size:.72rem; padding:.2rem .5rem; background:var(--card2); border-radius:6px; color:var(--muted); }
+  .atalhos button:hover { color:var(--txt); }
+  .info { background:var(--verde-bg); color:var(--verde); padding:.6rem .75rem; border-radius:10px; font-size:.85rem; }
+  .rodape-dlg { display:flex; gap:.5rem; justify-content:flex-end; align-items:center; margin-top:1.1rem; }
+  .rodape-dlg .excluir { margin-right:auto; color:#f87171; padding:.45rem .6rem; }
+  .salvar { background:var(--acc); color:#0f172a; font-weight:600; padding:.55rem 1.1rem; }
+  .salvar.rosa { background:var(--rosa); color:#1f0614; } .salvar.verde { background:#16a34a; color:#fff; }
+  .erro { color:#f87171; font-size:.85rem; min-height:1.1em; margin-top:.5rem; }
+
+  /* Histórico */
+  #historico { position:fixed; top:0; right:0; bottom:0; width:min(92vw,400px); background:var(--card); padding:1rem 1.25rem;
+               overflow-y:auto; box-shadow:-10px 0 30px rgba(0,0,0,.4); z-index:10; }
+  #historico h2 { margin:0 0 1rem; font-size:1.1rem; display:flex; justify-content:space-between; align-items:center; }
+  .mudanca { border-bottom:1px solid var(--linha); padding:.55rem 0; font-size:.85rem; }
+  .mudanca small { color:var(--muted); display:block; margin-top:.15rem; }
+
+  #toast { position:fixed; bottom:1.25rem; right:1.25rem; background:var(--card2); border-left:4px solid var(--acc); padding:.7rem 1rem;
+           border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,.4); font-size:.9rem; transition:.25s; opacity:0; transform:translateY(20px); pointer-events:none; z-index:20; }
+  #toast.ver { opacity:1; transform:none; }
+  #toast.ruim { border-left-color:#f87171; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <a href="../">← Central</a>
+    <h1>Controle de HC · Sala 7</h1>
+  </div>
+  <div class="acoes">
+    <button class="btn forte" id="nova-op">+ Nova operação</button>
+    <button class="btn" id="exportar">Exportar Excel</button>
+    <button class="btn" id="abrir-historico">Histórico</button>
+  </div>
+</header>
+
+<main>
+  <div id="aviso" class="aviso hidden"></div>
+  <section class="kpis" id="kpis"></section>
+
+  <section class="painel">
+    <div class="painel-topo">
+      <h2>Resumo e vagas para abrir</h2>
+      <button class="btn" id="alternar-painel">Ocultar</button>
+    </div>
+    <div class="painel-corpo" id="painel-corpo">
+      <div>
+        <h3>Vagas que preciso abrir <span class="selo s-rosa" id="qtd-pendentes"></span></h3>
+        <div class="alertas" id="alertas"></div>
+      </div>
+      <div>
+        <h3>Resumo por operação <span style="text-transform:none;letter-spacing:0;font-weight:400">Vagas abertas não entram no HC atual</span></h3>
+        <div class="tabela">
+          <table>
+            <thead><tr><th>Operação</th><th>Contrato</th><th>HC atual</th><th>Vagas abertas</th><th style="color:var(--rosa)">Falta abrir</th><th>Situação</th></tr></thead>
+            <tbody id="resumo"></tbody>
+            <tfoot id="resumo-total"></tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="filtros">
+    <input type="search" id="busca" placeholder="Buscar colaborador, operação ou obs (ex.: horista)…" autocomplete="off">
+    <button class="chip ativo" data-filtro="TODAS">Todas</button>
+    <button class="chip" data-filtro="ABRIR">Precisa abrir vaga</button>
+    <button class="chip" data-filtro="VAGAS">Com vagas em aberto</button>
+    <button class="chip" data-filtro="EXCEDENTE">Acima do contrato</button>
+    <button class="chip" data-filtro="OK">100% preenchidas</button>
+  </section>
+
+  <section class="grade" id="grade"></section>
+</main>
+
+<!-- Colaborador ou vaga -->
+<dialog id="dlg-pessoa">
+  <form id="form-pessoa">
+    <h2 id="p-titulo">Novo registro</h2>
+    <div class="tipo">
+      <label><input type="radio" name="tipo" value="ativo" checked> Colaborador ativo</label>
+      <label class="v"><input type="radio" name="tipo" value="vaga"> Vaga em aberto</label>
+    </div>
+    <label for="p-op">Operação</label>
+    <select id="p-op"></select>
+    <label for="p-nome" id="p-nome-rotulo">Nome completo</label>
+    <input type="text" id="p-nome" class="maiusc" maxlength="80" autocomplete="off" required>
+    <label class="caixa-rh" id="p-rh-caixa"><span>Já abri essa vaga no RH / sistema?</span><input type="checkbox" id="p-rh"></label>
+    <label for="p-obs">Observação / turno (opcional)</label>
+    <input type="text" id="p-obs" class="maiusc" maxlength="40" placeholder="Ex.: HORISTA, MADRUGADA…" autocomplete="off">
+    <div class="atalhos" id="p-atalhos"></div>
+    <div class="rodape-dlg">
+      <button type="button" class="btn" data-fechar>Cancelar</button>
+      <button type="submit" class="salvar">Salvar</button>
+    </div>
+    <div class="erro" id="p-erro"></div>
+  </form>
+</dialog>
+
+<!-- Preencher vaga -->
+<dialog id="dlg-preencher">
+  <form id="form-preencher">
+    <h2>Preencher vaga</h2>
+    <div class="info">Vaga: <b id="pr-vaga"></b>. Ao confirmar, a pessoa passa a contar no HC atual.</div>
+    <label for="pr-nome">Nome do novo colaborador</label>
+    <input type="text" id="pr-nome" class="maiusc" maxlength="80" autocomplete="off" required>
+    <label for="pr-obs">Observação</label>
+    <input type="text" id="pr-obs" class="maiusc" maxlength="40" autocomplete="off">
+    <div class="rodape-dlg">
+      <button type="button" class="btn" data-fechar>Cancelar</button>
+      <button type="submit" class="salvar verde">Confirmar contratação</button>
+    </div>
+    <div class="erro" id="pr-erro"></div>
+  </form>
+</dialog>
+
+<!-- Operação -->
+<dialog id="dlg-op">
+  <form id="form-op">
+    <h2 id="o-titulo">Nova operação</h2>
+    <label for="o-nome">Nome da operação</label>
+    <input type="text" id="o-nome" class="maiusc" maxlength="60" placeholder="Ex.: CAMPINAS SAC" autocomplete="off" required>
+    <label for="o-contrato">HC contratado (meta)</label>
+    <input type="number" id="o-contrato" min="0" max="999" required>
+    <div class="rodape-dlg">
+      <button type="button" class="excluir hidden" id="o-excluir">Excluir operação</button>
+      <button type="button" class="btn" data-fechar>Cancelar</button>
+      <button type="submit" class="salvar">Salvar</button>
+    </div>
+    <div class="erro" id="o-erro"></div>
+  </form>
+</dialog>
+
+<!-- Confirmação -->
+<dialog id="dlg-confirmar">
+  <h2 id="c-titulo"></h2>
+  <p id="c-texto" style="color:var(--muted);font-size:.9rem;margin:0"></p>
+  <div class="rodape-dlg">
+    <button type="button" class="btn" data-fechar>Cancelar</button>
+    <button type="button" class="salvar rosa" id="c-sim">Confirmar</button>
+  </div>
+</dialog>
+
+<aside id="historico" class="hidden">
+  <h2>Histórico <button class="btn" id="fechar-historico">Fechar</button></h2>
+  <div id="lista-historico"></div>
+</aside>
+
+<div id="toast"></div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const ATALHOS_OBS = ["HORISTA", "MADRUGADA", "CANAL DIGITAL", "TREINAMENTO", "NOVA"];
+
+  let operacoes = [];   // [{id, nome, contrato, ordem, pessoas:[...]}]
+  let filtro = "TODAS";
+
+  // ---------- Utilidades ----------
+  function esc(s) {
+    return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+  }
+  const limpar = (s) => s.trim().toUpperCase().replace(/\s+/g, " ");
+  const quando = (t) => new Date(t).toLocaleString("pt-BR", { day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit" });
+  const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
+  let toastTimer;
+  function aviso(msg, ruim = false) {
+    const t = $("toast");
+    t.textContent = msg; t.classList.toggle("ruim", ruim); t.classList.add("ver");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("ver"), 2600);
+  }
+
+  function corObs(obs) {
+    const o = obs.toUpperCase();
+    if (o.includes("HORISTA")) return "background:#3b2f0b;color:#fcd34d";
+    if (o.includes("MADRUGADA")) return "background:#1e1b4b;color:#a5b4fc";
+    if (o.includes("TREINAMENTO")) return "background:#0c3a4a;color:#67e8f9";
+    if (o.includes("NOVA")) return "background:#0f2e1c;color:#86efac";
+    if (o.includes("DIGITAL")) return "background:#3b1530;color:#f9a8d4";
+    return "background:#273449;color:#cbd5e1";
+  }
+
+  // ---------- Contas (iguais às do arquivo antigo) ----------
+  function contas(op) {
+    const ativos = op.pessoas.filter((p) => !p.vaga);
+    const vagas = op.pessoas.filter((p) => p.vaga);
+    const hc = ativos.length;                       // vaga em aberto não conta no HC atual
+    const pendentes = vagas.filter((p) => !p.aberta_rh);
+    const deficit = Math.max(0, op.contrato - hc);
+    const excedente = Math.max(0, hc - op.contrato);
+    const semVaga = Math.max(0, deficit - vagas.length); // falta até lançar a vaga
+    return { ativos, vagas, hc, pendentes, abertasRh: vagas.length - pendentes.length, deficit, excedente, semVaga,
+             faltaAbrir: pendentes.length + semVaga };
+  }
+
+  function totais() {
+    const t = { contrato:0, hc:0, vagas:0, abertasRh:0, faltaAbrir:0, excedente:0 };
+    for (const op of operacoes) {
+      const c = contas(op);
+      t.contrato += op.contrato; t.hc += c.hc; t.vagas += c.vagas.length; t.abertasRh += c.abertasRh;
+      t.faltaAbrir += c.faltaAbrir; t.excedente += c.excedente;
+    }
+    return t;
+  }
+
+  // ---------- Desenho ----------
+  function desenhar() { desenharKpis(); desenharPainel(); desenharGrade(); }
+
+  function desenharKpis() {
+    const t = totais();
+    const pct = t.contrato ? Math.round(t.hc / t.contrato * 100) : 0;
+    const kpis = [
+      ["HC contratado", t.contrato, `${plural(operacoes.length, "operação", "operações")}`, "#94a3b8"],
+      ["HC atual (ativos)", t.hc, `${pct}% do contrato`, "#4ade80"],
+      ["Vagas em aberto", t.vagas, `${t.abertasRh} já abertas no RH`, "#fbbf24"],
+      ["Falta abrir vaga", t.faltaAbrir, t.faltaAbrir ? "Ação necessária no RH" : "Nenhuma pendência", "#f472b6", t.faltaAbrir > 0],
+      ["Excedente", t.excedente, t.excedente ? "Acima do contratado" : "Dentro do limite", "#a5b4fc"],
+    ];
+    $("kpis").innerHTML = kpis.map(([titulo, valor, sub, cor, alerta]) =>
+      `<div class="kpi${alerta ? " destaque" : ""}" style="border-left-color:${cor}"><span>${titulo}</span><b>${valor}</b><small>${sub}</small></div>`).join("");
+  }
+
+  function selo(c) {
+    if (c.faltaAbrir) return `<span class="selo s-rosa">Abrir ${c.faltaAbrir}</span>`;
+    if (c.vagas.length) return `<span class="selo s-ambar">Em seleção (${c.vagas.length})</span>`;
+    if (c.excedente) return `<span class="selo s-roxo">+${c.excedente} excedente</span>`;
+    return `<span class="selo s-verde">Completa</span>`;
+  }
+
+  function desenharPainel() {
+    const t = totais();
+    $("qtd-pendentes").textContent = plural(t.faltaAbrir, "pendente", "pendentes");
+    let html = "";
+    for (const op of operacoes) {
+      const c = contas(op);
+      for (const v of c.pendentes) {
+        html += `<div class="alerta"><div><span class="tag-op">${esc(op.nome)}</span> <small>Vaga não aberta no sistema</small>
+          <p>${esc(v.nome)}</p>${v.obs ? `<small>Obs: ${esc(v.obs)}</small>` : ""}</div>
+          <button class="mini rosa" data-acao="rh" data-id="${v.id}">Marcar como aberta</button></div>`;
+      }
+      if (c.semVaga) {
+        html += `<div class="alerta deficit"><div><span class="tag-op">${esc(op.nome)}</span> <small>Falta sem vaga lançada</small>
+          <p>Falta abrir ${plural(c.semVaga, "vaga", "vagas")} para fechar o contrato (${c.hc}/${op.contrato}).</p></div>
+          <button class="mini azul" data-acao="lancar" data-op="${op.id}">+ Lançar vaga</button></div>`;
+      }
+    }
+    $("alertas").innerHTML = html || `<div class="tudo-ok"><b>Tudo em dia com as aberturas!</b><br>Todas as vagas necessárias já foram abertas ou o quadro está completo.</div>`;
+
+    $("resumo").innerHTML = operacoes.map((op) => {
+      const c = contas(op);
+      return `<tr><td><b>${esc(op.nome)}</b></td><td>${op.contrato}</td><td><b>${c.hc}</b></td>
+        <td class="${c.vagas.length ? "" : "zero"}" style="${c.vagas.length ? "color:var(--ambar)" : ""}">${c.vagas.length}</td>
+        <td class="${c.faltaAbrir ? "falta" : "zero"}">${c.faltaAbrir}</td><td>${selo(c)}</td></tr>`;
+    }).join("");
+    $("resumo-total").innerHTML = `<tr><td>TOTAL</td><td>${t.contrato}</td><td>${t.hc}</td><td>${t.vagas}</td>
+      <td class="falta">${t.faltaAbrir}</td><td style="font-weight:400;color:var(--muted)">${t.excedente ? `+${t.excedente} acima` : "Consolidado"}</td></tr>`;
+  }
+
+  function bate(p, q) { return p.nome.toLowerCase().includes(q) || (p.obs || "").toLowerCase().includes(q); }
+
+  function desenharGrade() {
+    const q = $("busca").value.trim().toLowerCase();
+    const visiveis = operacoes.filter((op) => {
+      const c = contas(op);
+      if (filtro === "ABRIR" && !c.faltaAbrir) return false;
+      if (filtro === "VAGAS" && !c.vagas.length) return false;
+      if (filtro === "EXCEDENTE" && !c.excedente) return false;
+      if (filtro === "OK" && (c.faltaAbrir || c.vagas.length || c.excedente)) return false;
+      return !q || op.nome.toLowerCase().includes(q) || op.pessoas.some((p) => bate(p, q));
+    });
+    if (!visiveis.length) {
+      $("grade").innerHTML = `<div class="sem-resultado"><b>Nada encontrado.</b><br>Limpe a busca ou escolha "Todas".</div>`;
+      return;
+    }
+    $("grade").innerHTML = visiveis.map((op) => {
+      const c = contas(op);
+      const filtrarPessoas = q && !op.nome.toLowerCase().includes(q);
+      const vagas = filtrarPessoas ? c.vagas.filter((p) => bate(p, q)) : c.vagas;
+      const ativos = filtrarPessoas ? c.ativos.filter((p) => bate(p, q)) : c.ativos;
+      const pct = op.contrato ? Math.min(100, Math.round(c.hc / op.contrato * 100)) : 100;
+      const corBarra = c.faltaAbrir ? "var(--rosa)" : c.vagas.length ? "var(--ambar)" : c.excedente ? "var(--roxo)" : "var(--verde)";
+      return `<article class="op">
+        <div class="op-topo">
+          <div class="t"><h4>${esc(op.nome)}</h4><button class="engrenagem" title="Editar operação" data-acao="editar-op" data-op="${op.id}">⚙</button></div>
+          <div class="selos">
+            <span class="selo s-cinza">Contrato: <b>${op.contrato}</b></span>
+            <span class="selo ${c.hc >= op.contrato ? "s-verde" : "s-ambar"}">HC atual: <b>${c.hc}</b></span>
+            ${c.vagas.length ? `<span class="selo s-rosa">${plural(c.vagas.length, "vaga aberta", "vagas abertas")}</span>` : ""}
+            ${c.excedente ? `<span class="selo s-roxo">+${c.excedente} excedente</span>` : ""}
+          </div>
+          <div class="barra"><div style="width:${pct}%;background:${corBarra}"></div></div>
+        </div>
+        ${c.semVaga ? `<div class="op-aviso"><span>⚠ Falta lançar ${plural(c.semVaga, "vaga", "vagas")} para fechar o contrato</span>
+          <button class="mini rosa" data-acao="lancar" data-op="${op.id}">+ Criar vaga</button></div>` : ""}
+        <div class="op-corpo">
+          ${vagas.map((v) => `<div class="vaga${v.aberta_rh ? " aberta" : ""}">
+            <div class="linha1"><div><span class="selo s-rosa">Vaga aberta</span>${v.obs ? ` <span class="obs" style="${corObs(v.obs)}">${esc(v.obs)}</span>` : ""}
+              <p>${esc(v.nome)}</p></div>
+              <div class="icones"><button title="Editar vaga" data-acao="editar" data-id="${v.id}">✎</button>
+                <button class="perigo" title="Remover vaga" data-acao="remover" data-id="${v.id}">🗑</button></div></div>
+            <div class="linha2">
+              ${v.aberta_rh ? `<button class="mini verde" data-acao="rh" data-id="${v.id}">✓ Vaga já aberta no RH</button>`
+                            : `<button class="mini contorno" data-acao="rh" data-id="${v.id}">Não abri ainda (marcar)</button>`}
+              <button class="mini azul" data-acao="preencher" data-id="${v.id}">Preencher vaga</button>
+            </div></div>`).join("")}
+          <div>${ativos.map((p, i) => `<div class="pessoa"><span class="n">${i + 1}.</span>
+            <div class="nome"><div title="${esc(p.nome)}">${esc(p.nome)}</div>${p.obs ? `<span class="obs" style="${corObs(p.obs)}">${esc(p.obs)}</span>` : ""}</div>
+            <div class="icones"><button title="Desligamento: virar vaga em aberto" data-acao="virar-vaga" data-id="${p.id}">⇄</button>
+              <button title="Editar ou mudar de operação" data-acao="editar" data-id="${p.id}">✎</button>
+              <button class="perigo" title="Excluir" data-acao="remover" data-id="${p.id}">✕</button></div></div>`).join("")}</div>
+          ${!vagas.length && !ativos.length ? `<div class="vazio">Nenhum registro nesta operação.</div>` : ""}
+        </div>
+        <div class="op-rodape">
+          <button data-acao="novo" data-op="${op.id}" data-tipo="ativo">+ Colaborador</button>
+          <button class="v" data-acao="novo" data-op="${op.id}" data-tipo="vaga">+ Vaga em aberto</button>
+        </div>
+      </article>`;
+    }).join("");
+  }
+
+  // ---------- Banco ----------
+  const pessoa = (id) => operacoes.flatMap((o) => o.pessoas).find((p) => p.id === Number(id));
+  const operacao = (id) => operacoes.find((o) => o.id === Number(id));
+
+  async function gravar(consulta, msgOk, erroEl) {
+    if (erroEl) erroEl.textContent = "Salvando…";
+    const { error } = await consulta;
+    if (error) {
+      console.error(error);
+      const msg = error.code === "23505" ? "Já existe uma operação com esse nome." : "Não consegui salvar. Tente de novo.";
+      if (erroEl) erroEl.textContent = msg; else aviso(msg, true);
+      return false;
+    }
+    if (erroEl) erroEl.textContent = "";
+    await carregar();
+    if (msgOk) aviso(msgOk);
+    return true;
+  }
+
+  function confirmar(titulo, texto, acao) {
+    $("c-titulo").textContent = titulo; $("c-texto").textContent = texto;
+    $("c-sim").onclick = () => { $("dlg-confirmar").close(); acao(); };
+    $("dlg-confirmar").showModal();
+  }
+
+  // ---------- Ações nos cartões e no painel ----------
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-acao]");
+    if (!b) return;
+    const p = b.dataset.id ? pessoa(b.dataset.id) : null;
+    const op = b.dataset.op ? operacao(b.dataset.op) : null;
+    switch (b.dataset.acao) {
+      case "rh":
+        gravar(sb.from("hc_pessoas").update({ aberta_rh: !p.aberta_rh }).eq("id", p.id),
+               p.aberta_rh ? "Vaga voltou para pendente de abertura." : "Vaga marcada como aberta no RH!");
+        break;
+      case "lancar":
+        gravar(sb.from("hc_pessoas").insert({ operacao_id: op.id, nome: "ABERTO - NOVA VAGA", vaga: true }), `Vaga criada em ${op.nome}.`);
+        break;
+      case "preencher": abrirPreencher(p); break;
+      case "editar": abrirPessoa(p.operacao_id, p); break;
+      case "novo": abrirPessoa(op.id, null, b.dataset.tipo); break;
+      case "editar-op": abrirOp(op); break;
+      case "virar-vaga":
+        confirmar("Abrir vaga de reposição", `Transformar "${p.nome}" em vaga em aberto? A pessoa deixa de contar no HC atual.`, () =>
+          gravar(sb.from("hc_pessoas").update({ nome: `ABERTO - REPOSIÇÃO (${p.nome})`, vaga: true, aberta_rh: false }).eq("id", p.id),
+                 "Registro virou vaga em aberto."));
+        break;
+      case "remover":
+        confirmar("Remover registro", `Excluir "${p.nome}" de ${operacao(p.operacao_id).nome}?`, () =>
+          gravar(sb.from("hc_pessoas").delete().eq("id", p.id), "Registro removido."));
+        break;
+    }
+  });
+
+  // ---------- Colaborador / vaga ----------
+  let editandoPessoa = null;
+  function tipoEscolhido() { return document.querySelector("input[name=tipo]:checked").value; }
+  function ajustarTipo() {
+    const vaga = tipoEscolhido() === "vaga";
+    $("p-rh-caixa").classList.toggle("hidden", !vaga);
+    $("p-nome-rotulo").textContent = vaga ? "Identificação / horário da vaga" : "Nome completo";
+  }
+  document.querySelectorAll("input[name=tipo]").forEach((r) => r.addEventListener("change", ajustarTipo));
+  $("p-atalhos").innerHTML = ATALHOS_OBS.map((t) => `<button type="button">+ ${t}</button>`).join("");
+  $("p-atalhos").addEventListener("click", (e) => { if (e.target.tagName === "BUTTON") $("p-obs").value = e.target.textContent.slice(2); });
+
+  function abrirPessoa(opId, p, tipo = "ativo") {
+    editandoPessoa = p;
+    const t = p ? (p.vaga ? "vaga" : "ativo") : tipo;
+    $("p-titulo").textContent = p ? "Editar registro" : t === "vaga" ? "Nova vaga em aberto" : "Novo colaborador";
+    document.querySelector(`input[name=tipo][value=${t}]`).checked = true;
+    $("p-op").innerHTML = operacoes.map((o) => `<option value="${o.id}">${esc(o.nome)}</option>`).join("");
+    $("p-op").value = opId;
+    $("p-nome").value = p ? p.nome : t === "vaga" ? "ABERTO - " : "";
+    $("p-obs").value = p ? p.obs : "";
+    $("p-rh").checked = p ? p.aberta_rh : false;
+    $("p-erro").textContent = "";
+    ajustarTipo();
+    $("dlg-pessoa").showModal();
+    $("p-nome").focus();
+  }
+
+  $("form-pessoa").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const nome = limpar($("p-nome").value);
+    if (!nome) { $("p-erro").textContent = "Digite o nome."; return; }
+    const vaga = tipoEscolhido() === "vaga";
+    const dados = { operacao_id: Number($("p-op").value), nome, obs: limpar($("p-obs").value), vaga, aberta_rh: vaga && $("p-rh").checked };
+    const ok = editandoPessoa
+      ? await gravar(sb.from("hc_pessoas").update(dados).eq("id", editandoPessoa.id), "Registro atualizado!", $("p-erro"))
+      : await gravar(sb.from("hc_pessoas").insert(dados), vaga ? "Vaga em aberto adicionada!" : "Colaborador adicionado ao HC atual!", $("p-erro"));
+    if (ok) $("dlg-pessoa").close();
+  });
+
+  // ---------- Preencher vaga ----------
+  let preenchendo = null;
+  function abrirPreencher(v) {
+    preenchendo = v;
+    $("pr-vaga").textContent = `${operacao(v.operacao_id).nome} · ${v.nome}`;
+    $("pr-nome").value = ""; $("pr-obs").value = "NOVA"; $("pr-erro").textContent = "";
+    $("dlg-preencher").showModal(); $("pr-nome").focus();
+  }
+  $("form-preencher").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const nome = limpar($("pr-nome").value);
+    if (!nome) { $("pr-erro").textContent = "Digite o nome."; return; }
+    const ok = await gravar(sb.from("hc_pessoas").update({ nome, obs: limpar($("pr-obs").value), vaga: false, aberta_rh: false }).eq("id", preenchendo.id),
+                            `${nome} entrou no HC atual!`, $("pr-erro"));
+    if (ok) $("dlg-preencher").close();
+  });
+
+  // ---------- Operação ----------
+  let editandoOp = null;
+  function abrirOp(op) {
+    editandoOp = op;
+    $("o-titulo").textContent = op ? "Editar operação" : "Nova operação";
+    $("o-nome").value = op ? op.nome : "";
+    $("o-contrato").value = op ? op.contrato : 5;
+    $("o-excluir").classList.toggle("hidden", !op);
+    $("o-erro").textContent = "";
+    $("dlg-op").showModal(); $("o-nome").focus();
+  }
+  $("nova-op").addEventListener("click", () => abrirOp(null));
+  $("form-op").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const nome = limpar($("o-nome").value);
+    const contrato = Math.max(0, parseInt($("o-contrato").value, 10) || 0);
+    if (!nome) { $("o-erro").textContent = "Digite o nome."; return; }
+    const ordem = Math.max(0, ...operacoes.map((o) => o.ordem)) + 1;
+    const ok = editandoOp
+      ? await gravar(sb.from("hc_operacoes").update({ nome, contrato }).eq("id", editandoOp.id), "Operação atualizada!", $("o-erro"))
+      : await gravar(sb.from("hc_operacoes").insert({ nome, contrato, ordem }), "Operação criada!", $("o-erro"));
+    if (ok) $("dlg-op").close();
+  });
+  $("o-excluir").addEventListener("click", () => {
+    const op = editandoOp;
+    $("dlg-op").close();
+    confirmar("Excluir operação", `Excluir a operação "${op.nome}" e todos os ${op.pessoas.length} registros dela? Não dá para desfazer.`, () =>
+      gravar(sb.from("hc_operacoes").delete().eq("id", op.id), "Operação excluída."));
+  });
+
+  document.querySelectorAll("[data-fechar]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
+
+  // ---------- Filtros e painel ----------
+  $("busca").addEventListener("input", desenharGrade);
+  document.querySelectorAll("[data-filtro]").forEach((b) => b.addEventListener("click", () => {
+    filtro = b.dataset.filtro;
+    document.querySelectorAll("[data-filtro]").forEach((x) => x.classList.toggle("ativo", x === b));
+    desenharGrade();
+  }));
+  $("alternar-painel").addEventListener("click", () => {
+    const escondido = $("painel-corpo").classList.toggle("hidden");
+    $("alternar-painel").textContent = escondido ? "Mostrar" : "Ocultar";
+  });
+
+  // ---------- Exportar para Excel (CSV) ----------
+  $("exportar").addEventListener("click", () => {
+    const linhas = [["OPERACAO", "CONTRATO", "HC_ATUAL", "TIPO", "NOME_OU_VAGA", "OBSERVACAO", "VAGA_JA_ABERTA_RH"]];
+    for (const op of operacoes) {
+      const c = contas(op);
+      if (!op.pessoas.length) linhas.push([op.nome, op.contrato, c.hc, "SEM REGISTROS", "", "", ""]);
+      for (const p of [...c.vagas, ...c.ativos]) {
+        linhas.push([op.nome, op.contrato, c.hc, p.vaga ? "VAGA EM ABERTO" : "COLABORADOR ATIVO", p.nome, p.obs,
+                     p.vaga ? (p.aberta_rh ? "SIM" : "NAO - FALTA ABRIR") : "-"]);
+      }
+    }
+    const csv = "﻿" + linhas.map((l) => l.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(";")).join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type:"text/csv;charset=utf-8" }));
+    a.download = `Controle_HC_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click(); URL.revokeObjectURL(a.href);
+    aviso("Planilha exportada!");
+  });
+
+  // ---------- Histórico ----------
+  async function abrirHistorico() {
+    $("historico").classList.remove("hidden");
+    const lista = $("lista-historico");
+    lista.textContent = "Carregando…";
+    const { data, error } = await sb.from("hc_historico").select("*").order("em", { ascending:false }).limit(150);
+    if (error) { lista.textContent = "Não consegui carregar o histórico."; return; }
+    const reais = data.filter((h) => h.por !== "sistema");
+    if (!reais.length) { lista.textContent = "Nenhuma alteração feita ainda pela central."; return; }
+    lista.innerHTML = reais.map((h) => `<div class="mudanca">${h.operacao ? `<span class="tag-op">${esc(h.operacao)}</span> ` : ""}${esc(h.descricao)}
+      <small>${quando(h.em)} · ${esc(h.por || "")}</small></div>`).join("");
+  }
+  $("abrir-historico").addEventListener("click", abrirHistorico);
+  $("fechar-historico").addEventListener("click", () => $("historico").classList.add("hidden"));
+
+  // ---------- Carregar ----------
+  function avisoFixo(texto) { $("aviso").textContent = texto; $("aviso").classList.remove("hidden"); }
+
+  async function carregar() {
+    const [ops, pes] = await Promise.all([
+      sb.from("hc_operacoes").select("*").order("ordem").order("id"),
+      sb.from("hc_pessoas").select("*").order("id"),
+    ]);
+    if (ops.error || pes.error) {
+      console.error(ops.error || pes.error);
+      avisoFixo("Não consegui carregar os dados. Confira se o banco já foi preparado (SQL do Controle de HC).");
+      return;
+    }
+    if (!ops.data.length) avisoFixo("Nenhuma operação encontrada. Se você deveria ver dados aqui, talvez não tenha acesso a esta ferramenta.");
+    else $("aviso").classList.add("hidden");
+    operacoes = ops.data.map((o) => ({ ...o, pessoas: pes.data.filter((p) => p.operacao_id === o.id) }));
+    desenhar();
+  }
+
+  sb.auth.getSession().then(({ data }) => {
+    if (!data.session) { location.href = "../"; return; }
+    carregar();
+  });
+  // Recarrega ao voltar para a aba, para ver mudanças feitas em outro computador.
+  window.addEventListener("focus", () => { if (!document.querySelector("dialog[open]")) carregar(); });
+</script>
+</body>
+</html>

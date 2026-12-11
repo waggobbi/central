@@ -8,3 +8,8 @@ Painel pessoal com login (Supabase) publicado no GitHub Pages.
 - `ferramentas/`: uma página por ferramenta. Cada ferramenta tem um `id` (ex.: `mapa-sala-07`).
 - Acesso por ferramenta: tabela `acessos` no Supabase (uma linha por usuário + ferramenta; `*` = todas). O painel mostra só o que está liberado e as regras do banco (RLS) bloqueiam o resto.
 - `supabase/`: scripts SQL para rodar no SQL Editor do Supabase, em ordem.
+
+## Ferramentas
+
+- `mapa-sala-07`: Mapa da sala 07 (SQL 01 e 02).
+- `controle-hc`: Controle de HC das operações: contrato, ativos, vagas em aberto e vagas que falta abrir no RH (SQL 03).
