@@ -1,0 +1,76 @@
+/* Modo claro / escuro da Central (o modo escuro é o visual original de cada página). */
+
+#botao-tema {
+  position:fixed; left:1rem; bottom:1rem; z-index:30;
+  width:2.75rem; height:2.75rem; border-radius:50%; cursor:pointer;
+  font-size:1.25rem; line-height:1; display:flex; align-items:center; justify-content:center;
+  background:var(--card); color:var(--txt); border:1px solid var(--linha, #334155);
+  box-shadow:0 4px 14px rgba(0,0,0,.3); transition:transform .15s;
+}
+#botao-tema:hover { transform:scale(1.08); }
+@media print { #botao-tema { display:none !important; } }
+
+/* ---------- Modo claro ---------- */
+html[data-tema="claro"] {
+  color-scheme:light;
+  --bg:#f1f5f9; --card:#ffffff; --card2:#f1f5f9; --linha:#cbd5e1;
+  --txt:#0f172a; --muted:#64748b; --acc:#0284c7;
+  --rosa:#db2777; --rosa-bg:#fce7f3; --ambar:#b45309; --ambar-bg:#fef3c7;
+  --verde:#15803d; --verde-bg:#dcfce7; --roxo:#4338ca; --roxo-bg:#e0e7ff;
+}
+html[data-tema="escuro"] { color-scheme:dark; }
+html[data-tema="claro"] #botao-tema { box-shadow:0 4px 14px rgba(15,23,42,.15); }
+
+/* Cartões e caixas ganham borda/sombra leve para não sumir no fundo claro */
+html[data-tema="claro"] .box,
+html[data-tema="claro"] .card:not(.vazio),
+html[data-tema="claro"] .tile,
+html[data-tema="claro"] .kpi,
+html[data-tema="claro"] .painel,
+html[data-tema="claro"] .op,
+html[data-tema="claro"] .sem-resultado { box-shadow:0 1px 3px rgba(15,23,42,.08); border:1px solid #e2e8f0; }
+html[data-tema="claro"] .kpi { border-left-width:4px; }
+html[data-tema="claro"] .sala { box-shadow:0 1px 3px rgba(15,23,42,.1); border:1px solid #e2e8f0; }
+
+/* Cores que estavam fixas no modo escuro */
+html[data-tema="claro"] header { border-bottom-color:var(--linha); background:#fff; }
+html[data-tema="claro"] input,
+html[data-tema="claro"] select { background:#fff; border-color:var(--linha); color:var(--txt); }
+html[data-tema="claro"] .btn,
+html[data-tema="claro"] .sair,
+html[data-tema="claro"] .chip,
+html[data-tema="claro"] .card.vazio,
+html[data-tema="claro"] .mudanca,
+html[data-tema="claro"] .eq-linha input[type=color],
+html[data-tema="claro"] .eq-linha .remover,
+html[data-tema="claro"] .copiar-campo button { border-color:var(--linha); }
+html[data-tema="claro"] .chip.ativo,
+html[data-tema="claro"] .tipo label:has(input:checked) { background:#e0f2fe; }
+html[data-tema="claro"] .tipo label.v:has(input:checked) { background:var(--rosa-bg); }
+html[data-tema="claro"] .aviso { background:#fee2e2; color:#991b1b; }
+html[data-tema="claro"] .erro,
+html[data-tema="claro"] .rodape-dlg .excluir,
+html[data-tema="claro"] .eq-linha .remover,
+html[data-tema="claro"] .icones button.perigo:hover { color:#dc2626; }
+html[data-tema="claro"] #toast.ruim { border-left-color:#dc2626; }
+html[data-tema="claro"] .zero { color:#94a3b8; }
+html[data-tema="claro"] .op-rodape button:hover { background:#e2e8f0; }
+html[data-tema="claro"] .vaga .linha2 { border-top-color:rgba(15,23,42,.08); }
+html[data-tema="claro"] .vaga { border-color:rgba(219,39,119,.3); }
+html[data-tema="claro"] .vaga.aberta { border-color:rgba(180,83,9,.3); }
+html[data-tema="claro"] .alerta { border-color:rgba(219,39,119,.3); }
+html[data-tema="claro"] .alerta.deficit { border-color:rgba(180,83,9,.3); }
+html[data-tema="claro"] .kpi.destaque { box-shadow:0 0 0 2px rgba(219,39,119,.3); }
+html[data-tema="claro"] #historico,
+html[data-tema="claro"] #toast { box-shadow:-6px 0 24px rgba(15,23,42,.15); }
+html[data-tema="claro"] dialog { box-shadow:0 20px 50px rgba(15,23,42,.25); }
+html[data-tema="claro"] dialog::backdrop { background:rgba(15,23,42,.4); }
+html[data-tema="claro"] #toast { background:#fff; border:1px solid #e2e8f0; border-left:4px solid var(--acc); }
+
+/* Botões cheios: texto branco no azul/rosa mais escuros do modo claro */
+html[data-tema="claro"] .primary,
+html[data-tema="claro"] .btn.forte,
+html[data-tema="claro"] .salvar,
+html[data-tema="claro"] .mini.azul,
+html[data-tema="claro"] .mini.rosa,
+html[data-tema="claro"] .salvar.rosa { color:#fff; }
