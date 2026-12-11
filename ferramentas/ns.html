@@ -68,6 +68,20 @@
   .tabelas td.c { color:var(--ns-c); font-weight:600; }
   .nps { display:flex; gap:.6rem; flex-wrap:wrap; }
   .nps .kpi { min-width:220px; }
+  .ops-barra { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; padding:.6rem 1rem; border-bottom:1px solid var(--linha); color:var(--muted); font-size:.82rem; }
+  .ops-barra > div { display:flex; gap:.35rem; flex-wrap:wrap; flex:1; }
+  .chip-op { cursor:pointer; background:transparent; color:var(--txt); border:1px solid var(--linha); border-radius:999px; padding:.25rem .7rem; font:inherit; font-size:.82rem; }
+  .chip-op:hover { border-color:var(--acc); }
+  .chip-op.ativo { border-color:var(--acc); background:#0c4a6e; font-weight:600; }
+  .chip-op.fechar { color:var(--muted); }
+  html[data-tema="claro"] .chip-op.ativo { background:#e0f2fe; }
+  .sanfona { border:1px solid var(--linha); border-radius:10px; margin-bottom:.4rem; background:var(--card); }
+  .sanfona > summary { cursor:pointer; padding:.55rem .8rem; font-weight:600; font-size:.88rem; list-style:none; display:flex; align-items:center; gap:.5rem; }
+  .sanfona > summary::-webkit-details-marker { display:none; }
+  .sanfona > summary::before { content:"▸"; color:var(--muted); transition:transform .15s; }
+  .sanfona[open] > summary::before { transform:rotate(90deg); }
+  .sanfona[open] > summary { border-bottom:1px solid var(--linha); }
+  .sanfona > .tab-wrap, .sanfona > .nps { padding:.5rem; }
   .rodape { color:var(--muted); font-size:.8rem; margin-top:.5rem; }
   html[data-tema="claro"] select { background:#fff; }
   html[data-tema="claro"] .painel { border-color:#e2e8f0; box-shadow:0 1px 3px rgba(15,23,42,.08); }
@@ -119,6 +133,7 @@
         <select id="det-data"></select>
       </div>
     </div>
+    <div class="ops-barra"><span>Operação:</span><div id="det-ops"></div><button type="button" class="chip-op fechar" id="det-fechar" title="Fechar">✕ fechar</button></div>
     <div class="corpo" id="det-corpo"></div>
   </section>
 
@@ -217,15 +232,17 @@
     const telef = tabs.filter((t) => !/^(CSAT|Digisac)/i.test(t.titulo));
     const csat = tabs.filter((t) => /^CSAT/i.test(t.titulo));
     const digi = tabs.filter((t) => /^Digisac/i.test(t.titulo));
-    const bloco = (tit, lista) => lista.length ? `<h3>${tit}</h3><div class="tabelas">${lista.map((t) => `<p style="margin:.6rem 0 .3rem;font-weight:600">${esc(t.titulo)}</p>${tabelaHTML(t, op)}`).join("")}</div>` : "";
-    const nps = (d.nps || []).length ? `<h3>NPS</h3><div class="nps">${d.nps.map((n) => {
+    const bloco = (tit, lista) => lista.length ? `<h3>${tit}</h3><div class="tabelas">${lista.map((t) => `<details class="sanfona"><summary>${esc(t.titulo)}</summary>${tabelaHTML(t, op)}</details>`).join("")}</div>` : "";
+    const nps = (d.nps || []).length ? `<details class="sanfona"><summary>NPS</summary><div class="nps">${d.nps.map((n) => {
         const tot = nsNum(n.promotores) + nsNum(n.neutros) + nsNum(n.detratores);
         const score = tot ? Math.round(((nsNum(n.promotores) - nsNum(n.detratores)) / tot) * 100) : NaN;
         return `<div class="kpi"><span>${esc(n.titulo)}</span><b>${isNaN(score) ? "—" : score}</b> <small style="color:var(--muted)">NPS</small><br><small style="color:var(--muted)">Promotores ${esc(n.promotores)} · Neutros ${esc(n.neutros)} · Detratores ${esc(n.detratores)}</small></div>`;
-      }).join("")}</div>` : "";
+      }).join("")}</div></details>` : "";
     $("det-corpo").innerHTML = `<div class="kpis">${kpiSecao}${kpis}</div>
       <h3>NS 20s dia a dia${op.secao ? " · " + esc(op.secao) : ""}</h3>${grafico(c)}
-      ${bloco("Telefonia · visão diária", telef)}${bloco("CSAT (pesquisa)", csat)}${nps}${bloco("Digisac", digi)}`;
+      <p class="rodape" style="margin:.9rem 0 0">Clique num item abaixo para abrir a tabela.</p>
+      ${bloco("Telefonia · visão diária", telef)}${bloco("CSAT (pesquisa)", csat)}${nps ? `<h3>Pesquisa NPS</h3>${nps}` : ""}${bloco("Digisac", digi)}`;
+    $("det-ops").innerHTML = NS_OPERACOES.filter((o) => (POR[o.email] || []).length).map((o) => `<button type="button" class="chip-op ${o.id === op.id ? "ativo" : ""}" data-op="${o.id}">${esc(o.nome.replace("Unimed ", ""))}</button>`).join("");
     ligarDica(c);
     $("detalhe").classList.remove("hidden");
   }
@@ -238,6 +255,12 @@
     if (selecionada) $("detalhe").scrollIntoView({ behavior: "smooth", block: "start" });
   });
   $("det-data").addEventListener("change", desenharDetalhe);
+  $("det-ops").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-op]"); if (!b) return;
+    selecionada = b.dataset.op; $("det-data").dataset.op = "";
+    desenharTabela(); desenharDetalhe();
+  });
+  $("det-fechar").addEventListener("click", () => { selecionada = null; desenharTabela(); desenharDetalhe(); window.scrollTo({ top: 0, behavior: "smooth" }); });
 
   async function carregar() {
     const { porOperacao, erro } = await nsCarregar(62);
