@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NS das operações · Hub</title>
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../config.js"></script>
+<script src="../ns-comum.js"></script>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --card2:#273449; --linha:#334155; --txt:#e2e8f0; --muted:#94a3b8; --acc:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--txt); }
+  .hidden { display:none !important; }
+  header { display:flex; gap:1rem; justify-content:space-between; align-items:center; padding:1rem 1.5rem; border-bottom:1px solid #1e293b; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:1.2rem; }
+  header a { color:var(--muted); text-decoration:none; font-size:.9rem; }
+  header a:hover { color:var(--acc); }
+  header .info { color:var(--muted); font-size:.82rem; }
+  main { padding:1rem 1.5rem 2rem; max-width:1300px; margin:0 auto; }
+  .aviso { background:#7f1d1d; padding:.8rem 1rem; border-radius:10px; margin-bottom:1rem; }
+  .painel { background:var(--card); border-radius:14px; margin-bottom:1rem; overflow:hidden; border:1px solid var(--linha); }
+  .painel-topo { display:flex; justify-content:space-between; align-items:center; padding:.75rem 1rem; border-bottom:1px solid var(--linha); gap:.5rem; flex-wrap:wrap; }
+  .painel-topo h2 { margin:0; font-size:1rem; }
+  .painel-topo small { color:var(--muted); }
+  .corpo { padding:1rem; }
+  .tab-wrap { overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; font-size:.88rem; }
+  th, td { padding:.5rem .65rem; text-align:right; white-space:nowrap; border-bottom:1px solid var(--linha); }
+  th { color:var(--muted); font-weight:600; font-size:.75rem; text-transform:uppercase; letter-spacing:.04em; }
+  th.e, td.e { text-align:left; }
+  tbody tr.clic { cursor:pointer; }
+  tbody tr.clic:hover { background:var(--card2); }
+  tbody tr.sel { background:var(--card2); box-shadow:inset 3px 0 0 var(--acc); }
+  .pill { display:inline-block; min-width:4.6rem; text-align:center; padding:.15rem .55rem; border-radius:999px; font-weight:700; background:var(--ns-bg); color:var(--ns-c); }
+  .sit { font-size:.78rem; font-weight:600; color:var(--ns-c); }
+  .tag { display:inline-block; font-size:.7rem; font-weight:700; padding:.08rem .45rem; border-radius:999px; background:var(--card2); color:var(--muted); margin-left:.3rem; }
+  .tag.velho { background:#3a2a0b; color:#fbbf24; }
+  .zero { color:var(--muted); text-align:center; padding:1.2rem; }
+  .legenda { display:flex; gap:1rem; flex-wrap:wrap; color:var(--muted); font-size:.8rem; padding:.6rem 1rem; border-top:1px solid var(--linha); }
+  .legenda span::before { content:""; display:inline-block; width:.65rem; height:.65rem; border-radius:3px; background:var(--ns-c); margin-right:.35rem; vertical-align:-1px; }
+
+  /* Detalhe */
+  .det-topo { display:flex; gap:.6rem; align-items:center; flex-wrap:wrap; }
+  select { padding:.4rem .6rem; border-radius:8px; border:1px solid var(--linha); background:#0f172a; color:var(--txt); font:inherit; font-size:.88rem; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:.6rem; margin-bottom:1rem; }
+  .kpi { background:var(--card2); border-radius:10px; padding:.6rem .75rem; }
+  .kpi span { display:block; color:var(--muted); font-size:.72rem; font-weight:600; }
+  .kpi b { font-size:1.2rem; }
+  .kpi.destaque { box-shadow:inset 0 0 0 2px var(--ns-c); }
+  .kpi.destaque b { color:var(--ns-c); }
+  h3 { margin:1.2rem 0 .5rem; font-size:.8rem; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); }
+  .grafico { position:relative; background:var(--card2); border-radius:10px; padding:.6rem .4rem .2rem; }
+  .grafico svg { display:block; width:100%; height:240px; }
+  .grafico .eixo { fill:var(--muted); font-size:11px; }
+  .grafico .grade { stroke:var(--linha); stroke-width:1; }
+  .grafico .meta { stroke:var(--txt); stroke-width:2; stroke-dasharray:6 4; opacity:.7; }
+  .grafico .barra { fill:var(--ns-c); }
+  .grafico .alvo { fill:transparent; cursor:default; }
+  .grafico .alvo:hover + .barra, .grafico g:hover .barra { opacity:.8; }
+  .dica { position:absolute; pointer-events:none; background:var(--bg); border:1px solid var(--linha); border-radius:8px; padding:.4rem .6rem; font-size:.8rem; white-space:nowrap; box-shadow:0 6px 18px rgba(0,0,0,.35); }
+  .dica b { display:block; }
+  .tabelas table { font-size:.8rem; margin-bottom:.4rem; }
+  .tabelas td, .tabelas th { padding:.35rem .5rem; }
+  .tabelas td:first-child, .tabelas th:first-child { text-align:left; position:sticky; left:0; background:var(--card); }
+  .tabelas td:last-child, .tabelas th:last-child { font-weight:700; }
+  .tabelas td.c { color:var(--ns-c); font-weight:600; }
+  .nps { display:flex; gap:.6rem; flex-wrap:wrap; }
+  .nps .kpi { min-width:220px; }
+  .ops-barra { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; padding:.6rem 1rem; border-bottom:1px solid var(--linha); color:var(--muted); font-size:.82rem; }
+  .ops-barra > div { display:flex; gap:.35rem; flex-wrap:wrap; flex:1; }
+  .chip-op { cursor:pointer; background:transparent; color:var(--txt); border:1px solid var(--linha); border-radius:999px; padding:.25rem .7rem; font:inherit; font-size:.82rem; }
+  .chip-op:hover { border-color:var(--acc); }
+  .chip-op.ativo { border-color:var(--acc); background:#0c4a6e; font-weight:600; }
+  .chip-op.fechar { color:var(--muted); }
+  html[data-tema="claro"] .chip-op.ativo { background:#e0f2fe; }
+  .sanfona { border:1px solid var(--linha); border-radius:10px; margin-bottom:.4rem; background:var(--card); }
+  .sanfona > summary { cursor:pointer; padding:.55rem .8rem; font-weight:600; font-size:.88rem; list-style:none; display:flex; align-items:center; gap:.5rem; }
+  .sanfona > summary::-webkit-details-marker { display:none; }
+  .sanfona > summary::before { content:"▸"; color:var(--muted); transition:transform .15s; }
+  .sanfona[open] > summary::before { transform:rotate(90deg); }
+  .sanfona[open] > summary { border-bottom:1px solid var(--linha); }
+  .sanfona > .tab-wrap, .sanfona > .nps { padding:.5rem; }
+  .rodape { color:var(--muted); font-size:.8rem; margin-top:.5rem; }
+  html[data-tema="claro"] select { background:#fff; }
+  html[data-tema="claro"] .painel { border-color:#e2e8f0; box-shadow:0 1px 3px rgba(15,23,42,.08); }
+  html[data-tema="claro"] .tag.velho { background:#fef3c7; color:#b45309; }
+  html[data-tema="claro"] .dica { background:#fff; box-shadow:0 6px 18px rgba(15,23,42,.15); }
+</style>
+<link rel="stylesheet" href="../tema.css">
+<script src="../tema.js"></script>
+</head>
+<body>
+<header>
+  <div>
+    <a href="../">← Hub</a>
+    <h1>NS das operações</h1>
+  </div>
+  <div class="info" id="info"></div>
+</header>
+<main>
+  <div id="aviso" class="aviso hidden"></div>
+  <div id="faixa" class="ns-faixa hidden"></div>
+
+  <section class="painel">
+    <div class="painel-topo">
+      <h2>NS 20s do mês</h2>
+      <small id="sub-mes">clique numa operação para ver tudo o que veio no e-mail</small>
+    </div>
+    <div class="tab-wrap">
+      <table>
+        <thead><tr>
+          <th class="e">Operação</th><th>NS 20s mês</th><th>Meta</th><th class="e">Situação</th>
+          <th id="th-dia">Último dia</th><th>NS geral</th><th>Abandono &gt;60s</th><th>Chamadas</th><th class="e">E-mail</th>
+        </tr></thead>
+        <tbody id="tb"></tbody>
+      </table>
+    </div>
+    <div class="legenda">
+      <span class="ns-verde">na meta ou acima</span>
+      <span class="ns-amarelo">até 10 pontos abaixo</span>
+      <span class="ns-vermelho">mais de 10 pontos abaixo</span>
+      <span class="ns-cinza">sem meta</span>
+    </div>
+  </section>
+
+  <section class="painel hidden" id="detalhe">
+    <div class="painel-topo">
+      <h2 id="det-titulo"></h2>
+      <div class="det-topo">
+        <label for="det-data" style="color:var(--muted);font-size:.85rem">E-mail de</label>
+        <select id="det-data"></select>
+      </div>
+    </div>
+    <div class="ops-barra"><span>Operação:</span><div id="det-ops"></div><button type="button" class="chip-op fechar" id="det-fechar" title="Fechar">✕ fechar</button></div>
+    <div class="corpo" id="det-corpo"></div>
+  </section>
+
+  <p class="rodape" id="rodape"></p>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  let POR = {}, ATUAIS = [], selecionada = null;
+
+  function hojeISO() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+
+  function desenharTabela() {
+    const hoje = hojeISO();
+    const comDia = ATUAIS.find((c) => c.serie && c.serie.length);
+    if (comDia) { const u = comDia.serie[comDia.serie.length - 1]; $("th-dia").textContent = `Dia ${String(u.dia).padStart(2, "0")}/${comDia.mesRef.slice(5)}`; }
+    $("tb").innerHTML = ATUAIS.map((c) => {
+      if (!c.reg) return `<tr><td class="e"><b>${esc(c.op.nome)}</b></td><td colspan="8" class="e" style="color:var(--muted)">Ainda sem e-mail gravado</td></tr>`;
+      const cor = nsCor(c.mes, c.op.meta), corDia = c.dia ? nsCor(c.dia.ns, c.op.meta) : "cinza";
+      const sit = c.op.meta === null ? "sem meta" : cor === "verde" ? `▲ ${(c.mes - c.op.meta).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} pp acima` : `▼ ${(c.op.meta - c.mes).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} pp abaixo`;
+      const velho = c.reg.data_email < hoje ? `<span class="tag velho" title="O e-mail de hoje ainda não foi lido">sem e-mail de hoje</span>` : "";
+      return `<tr class="clic ${selecionada === c.op.id ? "sel" : ""}" data-op="${c.op.id}">
+        <td class="e"><b>${esc(c.op.nome)}</b></td>
+        <td><span class="pill ns-${cor}">${nsPct(c.mes, 2)}</span></td>
+        <td>${c.op.meta === null ? "—" : c.op.meta + "%"}</td>
+        <td class="e"><span class="sit ns-${cor}">${sit}</span></td>
+        <td>${c.dia ? `<span class="sit ns-${corDia}">${nsPct(c.dia.ns, 2)}</span>` : `<span style="color:var(--muted)">${c.diaSemChamadas ? "sem chamadas" : "—"}</span>`}</td>
+        <td>${nsPct(c.nsGeral, 2)}</td>
+        <td>${nsPct(c.abandono, 2)}</td>
+        <td>${isNaN(c.chamadas) ? "—" : c.chamadas.toLocaleString("pt-BR")}</td>
+        <td class="e">${nsDataBR(c.reg.data_email).slice(0, 5)}${velho}</td></tr>`;
+    }).join("");
+  }
+
+  // ---------- Gráfico de barras do NS 20s por dia, com linha da meta ----------
+  function grafico(c) {
+    const pts = c.serie.filter((p) => !isNaN(p.ns));
+    if (!pts.length) return `<p class="zero">Sem dados diários neste e-mail.</p>`;
+    const W = 900, H = 240, ml = 38, mr = 10, mt = 12, mb = 26, ph = H - mt - mb, pw = W - ml - mr;
+    const ymin = 0, ymax = 100, y = (v) => mt + ph - ((v - ymin) / (ymax - ymin)) * ph;
+    const passo = pw / pts.length, bw = Math.max(4, Math.min(34, passo - 2));
+    let s = "";
+    for (const g of [0, 25, 50, 75, 100]) s += `<line class="grade" x1="${ml}" x2="${W - mr}" y1="${y(g)}" y2="${y(g)}"/><text class="eixo" x="${ml - 6}" y="${y(g) + 4}" text-anchor="end">${g}%</text>`;
+    pts.forEach((p, i) => {
+      const x = ml + i * passo + (passo - bw) / 2, semCh = !(p.atendidas > 0);
+      const v = semCh ? 0 : p.ns, top = y(v), h = Math.max(0, y(0) - top), r = Math.min(4, h / 2, bw / 2);
+      const cor = semCh ? "cinza" : nsCor(p.ns, c.op.meta);
+      const path = h > 0 ? `M${x},${y(0)} V${top + r} Q${x},${top} ${x + r},${top} H${x + bw - r} Q${x + bw},${top} ${x + bw},${top + r} V${y(0)} Z` : "";
+      s += `<g class="ns-${cor}" data-i="${i}"><rect class="alvo" x="${ml + i * passo}" y="${mt}" width="${passo}" height="${ph}"/>${path ? `<path class="barra" d="${path}"/>` : ""}
+        <text class="eixo" x="${x + bw / 2}" y="${H - 8}" text-anchor="middle">${p.dia}</text></g>`;
+    });
+    if (c.op.meta !== null) s += `<line class="meta" x1="${ml}" x2="${W - mr}" y1="${y(c.op.meta)}" y2="${y(c.op.meta)}"/><text class="eixo" x="${W - mr}" y="${y(c.op.meta) - 5}" text-anchor="end">meta ${c.op.meta}%</text>`;
+    return `<div class="grafico" id="graf"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="NS 20s por dia">${s}</svg><div class="dica hidden" id="dica"></div></div>`;
+  }
+  function ligarDica(c) {
+    const g = $("graf"); if (!g) return;
+    const pts = c.serie.filter((p) => !isNaN(p.ns));
+    g.querySelectorAll("g[data-i]").forEach((el) => {
+      el.addEventListener("mousemove", (e) => {
+        const p = pts[Number(el.dataset.i)], d = $("dica"), r = g.getBoundingClientRect();
+        d.innerHTML = `<b>Dia ${String(p.dia).padStart(2, "0")}/${c.mesRef.slice(5)}</b>${p.atendidas > 0 ? `NS 20s: ${nsPct(p.ns, 2)}` : "Sem chamadas atendidas"}<br>Chamadas: ${isNaN(p.total) ? "—" : p.total.toLocaleString("pt-BR")}`;
+        d.classList.remove("hidden");
+        const x = e.clientX - r.left + 12;
+        d.style.left = Math.min(x, r.width - d.offsetWidth - 4) + "px"; d.style.top = (e.clientY - r.top - 10) + "px";
+      });
+      el.addEventListener("mouseleave", () => $("dica").classList.add("hidden"));
+    });
+  }
+
+  function tabelaHTML(t, op) {
+    const pct = (rot) => /\(%\)|X Atendidas/i.test(rot);
+    const ns20 = (rot) => /Nível de Serviço 20s/i.test(rot);
+    return `<div class="tab-wrap"><table><thead><tr>${t.cab.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${t.linhas.map((l) =>
+      `<tr>${l.map((v, i) => i === 0 ? `<td><b>${esc(v)}</b></td>` :
+        ns20(l[0]) && op.meta !== null && i < l.length ? `<td class="c ns-${nsCor(nsNum(v), op.meta)}">${esc(v)}</td>` : `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  }
+
+  function desenharDetalhe() {
+    const op = NS_OPERACOES.find((o) => o.id === selecionada);
+    if (!op) { $("detalhe").classList.add("hidden"); return; }
+    const regs = POR[op.email] || [];
+    if (!regs.length) { $("detalhe").classList.add("hidden"); return; }
+    const sel = $("det-data");
+    const atual = sel.dataset.op === op.id && sel.value ? sel.value : regs[0].data_email;
+    sel.dataset.op = op.id;
+    sel.innerHTML = regs.map((r) => `<option value="${r.data_email}" ${r.data_email === atual ? "selected" : ""}>${nsDataBR(r.data_email)}${r.periodo ? " · " + esc(r.periodo) : ""}</option>`).join("");
+    const reg = regs.find((r) => r.data_email === atual) || regs[0];
+    const c = nsCalcular(op, reg);
+    const d = reg.dados || {};
+    $("det-titulo").textContent = `${op.nome}${op.secao ? "" : ""} · ${reg.periodo ? "período " + reg.periodo : ""}`;
+    const cor = nsCor(c.mes, op.meta);
+    const kpis = (d.resumo || []).map(([k, v]) => `<div class="kpi ${/Serviço 20s/i.test(k) && !op.secao ? "destaque ns-" + cor : ""}"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("");
+    const kpiSecao = op.secao ? `<div class="kpi destaque ns-${cor}"><span>NS 20s ${esc(op.secao)} (mês)</span><b>${nsPct(c.mes, 2)}</b></div>` : "";
+    const tabs = d.tabelas || [];
+    const telef = tabs.filter((t) => !/^(CSAT|Digisac)/i.test(t.titulo));
+    const csat = tabs.filter((t) => /^CSAT/i.test(t.titulo));
+    const digi = tabs.filter((t) => /^Digisac/i.test(t.titulo));
+    const bloco = (tit, lista) => lista.length ? `<h3>${tit}</h3><div class="tabelas">${lista.map((t) => `<details class="sanfona"><summary>${esc(t.titulo)}</summary>${tabelaHTML(t, op)}</details>`).join("")}</div>` : "";
+    const nps = (d.nps || []).length ? `<details class="sanfona"><summary>NPS</summary><div class="nps">${d.nps.map((n) => {
+        const tot = nsNum(n.promotores) + nsNum(n.neutros) + nsNum(n.detratores);
+        const score = tot ? Math.round(((nsNum(n.promotores) - nsNum(n.detratores)) / tot) * 100) : NaN;
+        return `<div class="kpi"><span>${esc(n.titulo)}</span><b>${isNaN(score) ? "—" : score}</b> <small style="color:var(--muted)">NPS</small><br><small style="color:var(--muted)">Promotores ${esc(n.promotores)} · Neutros ${esc(n.neutros)} · Detratores ${esc(n.detratores)}</small></div>`;
+      }).join("")}</div></details>` : "";
+    $("det-corpo").innerHTML = `<div class="kpis">${kpiSecao}${kpis}</div>
+      <h3>NS 20s dia a dia${op.secao ? " · " + esc(op.secao) : ""}</h3>${grafico(c)}
+      <p class="rodape" style="margin:.9rem 0 0">Clique num item abaixo para abrir a tabela.</p>
+      ${bloco("Telefonia · visão diária", telef)}${bloco("CSAT (pesquisa)", csat)}${nps ? `<h3>Pesquisa NPS</h3>${nps}` : ""}${bloco("Digisac", digi)}`;
+    $("det-ops").innerHTML = NS_OPERACOES.filter((o) => (POR[o.email] || []).length).map((o) => `<button type="button" class="chip-op ${o.id === op.id ? "ativo" : ""}" data-op="${o.id}">${esc(o.nome.replace("Unimed ", ""))}</button>`).join("");
+    ligarDica(c);
+    $("detalhe").classList.remove("hidden");
+  }
+
+  $("tb").addEventListener("click", (e) => {
+    const tr = e.target.closest("tr[data-op]"); if (!tr) return;
+    selecionada = selecionada === tr.dataset.op ? null : tr.dataset.op;
+    $("det-data").dataset.op = "";
+    desenharTabela(); desenharDetalhe();
+    if (selecionada) $("detalhe").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  $("det-data").addEventListener("change", desenharDetalhe);
+  $("det-ops").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-op]"); if (!b) return;
+    selecionada = b.dataset.op; $("det-data").dataset.op = "";
+    desenharTabela(); desenharDetalhe();
+  });
+  $("det-fechar").addEventListener("click", () => { selecionada = null; desenharTabela(); desenharDetalhe(); window.scrollTo({ top: 0, behavior: "smooth" }); });
+
+  async function carregar() {
+    const { porOperacao, erro } = await nsCarregar(62);
+    if (erro) {
+      console.error(erro);
+      $("aviso").innerHTML = "A aba NS ainda não está pronta no banco: rode o script <b>07_ns.sql</b> no Supabase (SQL Editor) e recarregue a página.";
+      $("aviso").classList.remove("hidden"); return;
+    }
+    POR = porOperacao; ATUAIS = nsAtuais(POR);
+    nsFaixaAlerta($("faixa"), ATUAIS, null);
+    desenharTabela(); desenharDetalhe();
+    const mesRef = (ATUAIS.find((c) => c.reg) || {}).mesRef;
+    if (mesRef) { const [a, m] = mesRef.split("-"); $("sub-mes").textContent = `${new Date(a, m - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })} · acumulado até o dia anterior ao e-mail · clique numa operação para ver tudo`; }
+    const { data: ex } = await sb.from("ns_execucoes").select("em,resumo").order("em", { ascending: false }).limit(1);
+    if (ex && ex[0]) {
+      const quando = new Date(ex[0].em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      $("info").textContent = `Atualizado automaticamente · última leitura ${quando}`;
+      $("rodape").textContent = `Última leitura dos e-mails: ${quando} · ${ex[0].resumo}`;
+    }
+  }
+
+  sb.auth.getSession().then(({ data }) => {
+    if (!data.session) { location.href = "../"; return; }
+    carregar();
+  });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) carregar(); });
+</script>
+</body>
+</html>

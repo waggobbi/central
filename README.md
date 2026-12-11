@@ -13,3 +13,4 @@ Painel pessoal com login (Supabase) publicado no GitHub Pages.
 
 - `mapa-sala-07`: Mapa da sala 07 (SQL 01 e 02).
 - `controle-hc`: Controle de HC das operações: contrato, ativos, vagas em aberto e vagas que falta abrir no RH (SQL 03).
+- `ns`: NS das operações, lido todo dia dos e-mails "Consolidado <Operação>" por uma tarefa agendada do Claude (SQL 07). `ns-comum.js` tem a lista de operações, metas e cores (usado também pelo Meu Dia e pela Apuração de Bônus). `scripts/ns_enviar.py` confere os números e grava pela função `ns_gravar`, que só aceita o cabeçalho `x-hub-robo` (código guardado no banco e nas configurações do ambiente do Claude, nunca aqui).
